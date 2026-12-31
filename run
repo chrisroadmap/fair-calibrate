@@ -10,7 +10,9 @@ fi
 # Don't forget to set your environment variables in .env
 if [ -f .env ]
 then
-  export $(cat .env | xargs)
+  set -a  # export everything .env defines; sourcing skips its comments
+  source ./.env
+  set +a
 fi
 
 script_dir=$PWD

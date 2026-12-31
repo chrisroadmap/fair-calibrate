@@ -254,7 +254,7 @@ with warnings.catch_warnings():
 # reset_index is needed above because aneris for some reason gives us two copies of
 # the MultiIndex
 
-scenarios_harmonised = pd.concat(scenarios_harmonised).reset_index()
+scenarios_harmonised = pd.concat(scenarios_harmonised).copy().reset_index()  # defragment
 
 # now stitch historical and future together 
 scenarios_harmonised = (

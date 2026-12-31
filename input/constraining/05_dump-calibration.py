@@ -175,7 +175,7 @@ params_out = pd.concat(
     axis=1,
 )
 
-params_out.drop(columns=['minorGHG'], inplace=True)
+params_out = params_out.drop(columns=['minorGHG'])
 
 params_out.to_csv(
     f"{ROOT}/output/posteriors/"

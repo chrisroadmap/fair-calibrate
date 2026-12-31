@@ -18,7 +18,7 @@ Install `pixi` (see https://pixi.sh), then from the top directory of this reposi
 pixi install
 ```
 
-This creates the environment from `pixi.toml` and `pixi.lock`: `python` 3.11, the Python packages (including `fair`, `nlopt` and this repository, editable), and `R>=4.4` with `cmake`.
+This creates the environment from `pixi.toml` and `pixi.lock`: `python` 3.15, the Python packages (including `fair`, `nlopt` and this repository, editable), and `R>=4.4` with `cmake`.
 
 The Cummins calibration (`input/calibration/02_calibrate_cummins.py`, two or three layers) is pure Python and does not need R. R is kept for the reference implementation in `alternatives/cummins/` and for regenerating the R test values in `tests/`. To use it, install the two R packages that conda-forge does not provide, `FKF` from CRAN and Donald Cummins' [`EBM`](https://github.com/donaldcummins/EBM) v1.1.0 from GitHub, once per environment:
 
@@ -78,7 +78,7 @@ The output will be produced in `output/`. No posterior data will be committed to
 3. Check the recipe inside the `run` bash script
 4. `pixi run run`
 
-During diagnosis and debugging, scripts can be run individually, but must be run from the directories in which they reside (5 subdirectories deep). If you do this, run them inside the environment (with `pixi run` or `pixi shell`, which works from any subdirectory of the repository).
+During diagnosis and debugging, scripts can be run individually, but must be run from the directories in which they reside. If you do this, run them inside the environment (with `pixi run` or `pixi shell`, which works from any subdirectory of the repository).
 
 Under the existing pattern -- which you are free to change in the `run` recipe -- scripts are automatically run in numerical order by the workflow if they are prefixed with a two digit number and an underscore, in this order:
 - `calibration/`
