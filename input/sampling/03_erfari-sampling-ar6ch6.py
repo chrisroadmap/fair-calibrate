@@ -50,18 +50,16 @@ df_ari_emitted_mean = pd.read_csv(
     index_col=0,
 )
 erfari_emitted = pd.Series(df_ari_emitted_mean["Aerosol"])
-erfari_emitted.rename_axis(None, inplace=True)
-erfari_emitted.rename(
-    {"HC": "Equivalent effective stratospheric chlorine", "SO2": "Sulfur"}, inplace=True
+erfari_emitted = erfari_emitted.rename_axis(None).rename(
+    {"HC": "Equivalent effective stratospheric chlorine", "SO2": "Sulfur"}
 )
 
 df_ari_emitted_std = pd.read_csv(
     f"{ROOT}/data/forcing/table_std_thornhill_collins_orignames.csv", index_col=0
 )
 erfari_emitted_std = pd.Series(df_ari_emitted_std["Aerosol_sd"])
-erfari_emitted_std.rename_axis(None, inplace=True)
-erfari_emitted_std.rename(
-    {"HC": "Equivalent effective stratospheric chlorine", "SO2": "Sulfur"}, inplace=True
+erfari_emitted_std = erfari_emitted_std.rename_axis(None).rename(
+    {"HC": "Equivalent effective stratospheric chlorine", "SO2": "Sulfur"}
 )
 
 emitted_species = [
@@ -226,7 +224,7 @@ for species in cl_atoms:
 # erfari radiative efficiency per Mt or ppb or ppt
 # 2019 relative to 1750 in the Collins/Thornhill data
 re = erfari_emitted / (species_df.loc[2019, :] - species_df.loc[1750, :])
-re.dropna(inplace=True)
+re = re.dropna()
 
 re["CH4"] = erfari_emitted["CH4"] / (
     species_df.loc[2019, "CH4"] - species_df.loc[1750, "CH4"]
@@ -239,7 +237,7 @@ re["Equivalent effective stratospheric chlorine"] = erfari_emitted[
 ] / (total_eesc.loc[2019] - total_eesc.loc[1750])
 
 re_std = erfari_emitted_std / (species_df.loc[2019, :] - species_df.loc[1750, :])
-re_std.dropna(inplace=True)
+re_std = re_std.dropna()
 re_std["CH4"] = erfari_emitted_std["CH4"] / (
     species_df.loc[2019, "CH4"] - species_df.loc[1750, "CH4"]
 )

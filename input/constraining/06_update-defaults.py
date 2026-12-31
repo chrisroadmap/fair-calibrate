@@ -96,9 +96,9 @@ if update_lapsi == True:
 ## Volcanic: tune down volcanic efficiency
 #df_species_configs.loc["Volcanic", "forcing_efficacy"] = 0.6
 
-df_species_configs.drop(index=["NOx aviation"], inplace=True)
-df_species_configs.drop(index=["Contrails"], inplace=True)
-df_species_configs.drop(index=["Halon-1202"], inplace=True)
+df_species_configs = df_species_configs.drop(index=["NOx aviation"])
+df_species_configs = df_species_configs.drop(index=["Contrails"])
+df_species_configs = df_species_configs.drop(index=["Halon-1202"])
 
 
 # read the default baseline_emissions file: the baseline emissions for the specified species
@@ -113,7 +113,7 @@ for specie in df_emissions.variable:
 
 
 # it came back, delete it again
-df_species_configs.drop(index=["Halon-1202"], inplace=True)
+df_species_configs = df_species_configs.drop(index=["Halon-1202"])
 
 df_species_configs.to_csv(
     f"{ROOT}/output/posteriors/"

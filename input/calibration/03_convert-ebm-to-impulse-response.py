@@ -146,7 +146,7 @@ for model in table_models:
 
 
 df_out = pd.concat(rows_to_add)
-df_out.sort_values(["model", "run"], inplace=True)
+df_out = df_out.sort_values(["model", "run"])
 
 os.makedirs(
     f"{ROOT}/output/calibrations/",

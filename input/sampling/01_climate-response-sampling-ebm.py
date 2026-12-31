@@ -14,23 +14,29 @@
 import os
 import warnings
 
-import matplotlib.pyplot as pl
-import numpy as np
-import pandas as pd
-import scipy.linalg
-import scipy.stats
-from dotenv import load_dotenv
-from fair.energy_balance_model import EnergyBalanceModel
+# The covariance check runs in forked worker processes, and forking is only safe from
+# a single-threaded process. BLAS threads also cannot speed up these small matrices
+# and would oversubscribe the CPUs. Must precede numpy import.
+for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+    os.environ.setdefault(var, "1")
 
-from fair_calibrate.chunks import map_chunks, n_workers
-from fair_calibrate.layers import (
+import matplotlib.pyplot as pl  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import scipy.linalg  # noqa: E402
+import scipy.stats  # noqa: E402
+from dotenv import load_dotenv  # noqa: E402
+from fair.energy_balance_model import EnergyBalanceModel  # noqa: E402
+
+from fair_calibrate.chunks import map_chunks, n_workers  # noqa: E402
+from fair_calibrate.layers import (  # noqa: E402
     calibration_file,
     climate_response_columns,
     climate_response_file,
     get_n_layers,
 )
-from fair_calibrate.parameters import PRIOR_SAMPLES
-from fair_calibrate.paths import ROOT
+from fair_calibrate.parameters import PRIOR_SAMPLES  # noqa: E402
+from fair_calibrate.paths import ROOT  # noqa: E402
 
 warnings.simplefilter("error", RuntimeWarning)
 
@@ -169,7 +175,6 @@ mask = np.all(np.isnan(ebm_sample), axis=0)
 ebm_sample = ebm_sample[:, ~mask]
 
 # check that covariance matrix is positive semidefinite and if not, remove param combo.
-# to do: change away from sparse, once we move away from R
 
 batch_offset = 0  # first candidate of the batch being checked (read by the workers)
 
@@ -194,13 +199,12 @@ def psd_check_failed(start, stop):
         q_mat = np.zeros((n_state, n_state))
         q_mat[0, 0] = ebm.sigma_eta**2
         q_mat[1, 1] = (ebm.sigma_xi / ebm.ocean_heat_capacity[0]) ** 2
-        h_mat = np.zeros((2 * n_state, 2 * n_state))
-        h_mat[:n_state, :n_state] = -eb_matrix
-        h_mat[:n_state, n_state:] = q_mat
-        h_mat[n_state:, n_state:] = eb_matrix.T
-        g_mat = scipy.sparse.linalg.expm(h_mat)
-        q_mat_d = g_mat[n_state:, n_state:].T @ g_mat[:n_state, n_state:]
-        q_mat_d = q_mat_d.astype(np.float64)
+        # Same discretised noise covariance as FaIR's EnergyBalanceModel: with P
+        # the stationary covariance (A P + P A' + Q = 0), it is P - e^A P e^A'
+        stationary = scipy.linalg.solve_continuous_lyapunov(eb_matrix, -q_mat)
+        eb_matrix_d = scipy.linalg.expm(eb_matrix)
+        q_mat_d = stationary - eb_matrix_d @ stationary @ eb_matrix_d.T
+        q_mat_d = (q_mat_d + q_mat_d.T) / 2
 
         # I can't work out exactly what checks scipy is doing to decide the param
         # set is a fail. Best to just let it tell me if it likes it or not.

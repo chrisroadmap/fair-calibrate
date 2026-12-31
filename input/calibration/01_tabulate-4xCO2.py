@@ -23,6 +23,13 @@ available_files = glob.glob(
 
 maxlen = 0
 
+
+def first_150_years(values):
+    """First 150 values, padded with NaN for shorter runs (dropped below)."""
+    values = list(values[:150])
+    return values + [float("nan")] * (150 - len(values))
+
+
 models = []
 runs = []
 lines = []
@@ -48,7 +55,7 @@ for file in available_files:
             "W m^-2",
             var,
         ]
-        line.extend(vars[var][:150])
+        line.extend(first_150_years(vars[var]))
         lines.append(line)
     vars["rndt"] = vars["rsdt"] - vars["rsut"] - vars["rlut"]
     line = [
@@ -62,7 +69,7 @@ for file in available_files:
         "W m^-2",
         "rndt",
     ]
-    line.extend(vars["rndt"][:150])
+    line.extend(first_150_years(vars["rndt"]))
     lines.append(line)
 
 df = pd.DataFrame(
@@ -84,7 +91,7 @@ df = pd.DataFrame(
 )
 
 to_remove = [f"X{year}" for year in range(1850, 2000)]
-df.dropna(subset=to_remove, inplace=True)
+df = df.dropna(subset=to_remove)
 
 os.makedirs(
     f"{ROOT}/output/calibrations/",
