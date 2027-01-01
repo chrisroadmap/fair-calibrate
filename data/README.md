@@ -41,6 +41,31 @@ The four-box parameters are written to
 `output/posteriors/calibrated_constrained_carbon_boxes.csv` and must be applied
 alongside `calibrated_constrained_parameters.csv`.
 
+### Airborne fraction against CMIP6
+
+The posterior's sinks are stronger than those of most CMIP6 Earth system models.
+Cumulative airborne fraction in 1pctCO2, median (16-84%):
+
+| | 2xCO2 (year 70) | 4xCO2 (year 140) |
+| --- | --- | --- |
+| Posterior, 841 members | 0.49 (0.48-0.51) | 0.56 (0.53-0.58) |
+| CMIP6, 12 models | 0.55 (0.53-0.57) | 0.61 (0.59-0.66) |
+
+Only CanESM5 is below the posterior median. The CMIP6 values are the drift-corrected
+ones from the fair-carbon-feedbacks repository.
+
+The fit to observed CO2 causes the difference. Each model's own `r0`, `r_u` and `r_T`
+reproduce its airborne fraction to within about 0.015, and the prior before the history
+fit gives medians of 0.56 and 0.64. The fit lowers the median present-day iIRF100 from
+49 to 42 yr and `r_u` from 0.021 to 0.014 yr/PgC.
+
+The difference is not removed by sampling a scale factor on CO2 AFOLU emissions over
+1750-2023 (normal, mean 1, standard deviation 0.2 or 0.4, both assumed), which leaves the
+medians near 0.49 and 0.55. A fixed factor of 0.4 gives 0.55 and 0.58, with a worse fit
+to observed CO2 (best RMSE 3.0 ppm against 1.6 ppm). These tests do not cover errors in
+the timing of land use emissions or in fossil emissions, and their scripts are not in
+this repository.
+
 ## Warming used to calibrate the gas cycles (departure from default)
 
 The CH4, CO2 and N2O calibrations run after the spin-up, against one annual series,
@@ -92,8 +117,8 @@ against the paper's text.
 ## Sample sizes
 
 `PRIOR_SAMPLES` is 1,000,000 and `POSTERIOR_SAMPLES` is 841. Earlier calibrations used
-1,600,000 prior members. Scaling from a 160,000-member test run, 1,000,000 should give an
-effective sample size of about 7,000 after reweighting.
+1,600,000 prior members. With 1,000,000 the effective sample size after reweighting is
+5,807.
 
 ## Effective sample size
 

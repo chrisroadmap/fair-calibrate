@@ -300,6 +300,13 @@ def plot_historical_temperature(last_year):
 WMGHGS = ["CO2", "CH4", "N2O"] + minor_ghgs(f.species, properties)
 
 
+def airborne_fraction(i):
+    """CO2 airborne fraction of scenario ``i``: airborne over cumulative emissions."""
+    co2 = dict(scenario=scenarios[i], specie="CO2")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return f.airborne_emissions.loc[co2].values / f.cumulative_emissions.loc[co2].values
+
+
 def temperature_anomaly(i):
     """Temperature of scenario ``i`` relative to 1850-1900 (timebounds 100:151)."""
     return f.temperature[:, i, :, 0] - f.temperature[100:151, i, :, 0].mean(axis=0)
@@ -325,6 +332,13 @@ if plots:
             xlim=window,
             ylim=(-1, 10) if suffix == "" else (-1, None),
             obs=gmst_obs,
+        )
+        plot_ssp_grid(
+            airborne_fraction,
+            "CO$_2$ airborne fraction",
+            f"final_ssp_airborne_fraction{suffix}",
+            xlim=window,
+            ylim=(-0.25, 1),
         )
         for specie, label, unit, lower in gases:
             plot_ssp_grid(
