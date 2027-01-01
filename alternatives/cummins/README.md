@@ -2,7 +2,7 @@
 
 These scripts are **not part of `./run`** and are not maintained. They are kept
 because they implement calibration strategies other than the one in
-`input/calibration/02_calibrate_cummins_3layer.r`.
+`input/02_calibrate_cummins_3layer.r`.
 
 | Script | Strategy |
 | --- | --- |

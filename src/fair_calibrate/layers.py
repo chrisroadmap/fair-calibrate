@@ -1,6 +1,6 @@
 """The number of ocean layers in the energy balance model, shared by the pipeline.
 
-The calibration (``input/calibration/02``, ``03``), sampling and constraining
+The calibration (``input/02``, ``03``), sampling and constraining
 scripts all follow ``N_LAYERS`` (2 or 3) from ``parameters.py``, so changing the
 layer count is a one-line edit there that is committed with the calibration.
 It is deliberately not an environment variable: a machine-local ``.env`` could
@@ -28,12 +28,12 @@ def get_n_layers():
 
 
 def calibration_file(n_layers):
-    """Calibration table written by ``calibration/02_calibrate_cummins.py``."""
+    """Calibration table written by ``02_calibrate_cummins.py``."""
     return f"4xCO2_cummins_ebm{n_layers}_cmip6.csv"
 
 
 def climate_response_file(n_layers):
-    """Prior climate-response sample written by ``sampling/01_...``."""
+    """Prior climate-response sample written by ``input/08_...``."""
     return f"climate_response_ebm{n_layers}.csv"
 
 

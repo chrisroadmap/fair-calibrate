@@ -4,7 +4,7 @@ channels = ["conda-forge"]
 platforms = ["osx-arm64", "linux-64"]
 
 [dependencies]
-python = "3.11.*"
+python = "3.15.*"
 black = "*"
 flake8 = "*"
 h5py = "*"
@@ -32,7 +32,7 @@ pytest = ">=9.1.1,<10"
 r-jsonlite = ">=2.0.0,<3"
 
 [pypi-dependencies]
-fair = "==2.2.4"
+fair = "==2.4.0"
 aneris-iamc = { version = "==0.3.1", extras = ["units"] }
 fair_calibrate = { path = ".", editable = true }
 

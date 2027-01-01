@@ -1,0 +1,24 @@
+group,industrial_wt_percent,biomass_burning_wt_percent,molar_mass,representative_species
+Alcohols,3.2,8.1,39,"mean of methanol, ethanol"
+Ethane,4.7,7.0,30,ethane
+Propane,5.5,2.0,44,propane
+Butanes,10.9,0.6,58,"mean of n-butane, i-butane"
+Pentanes,9.4,1.4,72,"mean of n-pentane, i-pentane"
+Higher alkanes,18.2,1.3,107,"mean of n-heptane, n-octane"
+Ethene,5.2,14.6,28,ethene
+Propene,2.4,7.0,42,propene
+Ethyne,2.2,6.0,26,ethyne
+"Other alkenes, alkynes, dienes",3.8,7.6,55,"mean of 1-butene, 1,3-butadiene"
+Benzene,3.0,9.5,78,benzene
+Toluene,4.9,4.1,92,toluene
+Xylene,3.6,1.2,106,"mean of o-xylene, m+p-xylene"
+Trimethylbenzene,0.7,0,120,mean of three isomers
+Other aromatics,3.1,1.0,106,ethylbenzene
+Esters,1.4,0,69,"mean of methyl formate, ethyl formate, methyl acetate"
+Ethers,1.7,5.5,,not assigned
+Chlorinated HCs,0.5,0,,not assigned
+Formaldehyde,0.5,1.2,30,formaldehyde
+Other aldehydes,1.6,6.1,51,"mean of acetaldehyde, propanal"
+Ketones,1.9,0.8,65,"mean of acetone, butanone"
+Acids,3.6,15.1,53,"mean of formic, acetic acid"
+Others,8.1,0,,not assigned
