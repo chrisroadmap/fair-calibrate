@@ -274,7 +274,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/1a/62/c8d562e7766786ba6587d09c5a8ba9f718ed3fa8af7f4553e8f91c36f302/xlrd-2.0.2-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1e/b9/0991ecd75412705d0464a521fde789a99e001e51e00fc101e7626f76d6ca/aneris_iamc-0.3.1-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/40/ba/8526e3d84432a01dd4d12a3c0b3cdc8ec67432792b854ebc911e575646ca/pyomo-6.10.1-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/4f/48/de82d4cfeafd1d26b2b2e34da7b13ff20a9fbe4a260a27aee4b55144c277/fair-2.3.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/6a/5b/b70eb429ac1b4798749d18e33110d4ab46c762ac31eede58be520c221139/fair-2.4.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl
       osx-arm64:
@@ -499,7 +499,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/1a/62/c8d562e7766786ba6587d09c5a8ba9f718ed3fa8af7f4553e8f91c36f302/xlrd-2.0.2-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1e/b9/0991ecd75412705d0464a521fde789a99e001e51e00fc101e7626f76d6ca/aneris_iamc-0.3.1-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/40/ba/8526e3d84432a01dd4d12a3c0b3cdc8ec67432792b854ebc911e575646ca/pyomo-6.10.1-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/4f/48/de82d4cfeafd1d26b2b2e34da7b13ff20a9fbe4a260a27aee4b55144c277/fair-2.3.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/6a/5b/b70eb429ac1b4798749d18e33110d4ab46c762ac31eede58be520c221139/fair-2.4.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl
 packages:
@@ -6977,10 +6977,10 @@ packages:
   - pandas ; implementation_name != 'pypy' and extra == 'optional'
   - seaborn ; implementation_name != 'pypy' and extra == 'optional'
   requires_python: '>=3.10'
-- pypi: https://files.pythonhosted.org/packages/4f/48/de82d4cfeafd1d26b2b2e34da7b13ff20a9fbe4a260a27aee4b55144c277/fair-2.3.0-py3-none-any.whl
+- pypi: https://files.pythonhosted.org/packages/6a/5b/b70eb429ac1b4798749d18e33110d4ab46c762ac31eede58be520c221139/fair-2.4.0-py3-none-any.whl
   name: fair
-  version: 2.3.0
-  sha256: 42713127aa40655a5215574832463306cab317ea7d2fb3cc9cb0a95e657b5ce7
+  version: 2.4.0
+  sha256: ead3b97bf4311af40835ed67f2f16a073cb3897e47961f0ff9734d2f644db0cf
   requires_dist:
   - matplotlib
   - numpy

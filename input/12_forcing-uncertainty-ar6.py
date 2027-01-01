@@ -10,6 +10,7 @@
 
 import os
 
+import numpy as np
 import pandas as pd
 import scipy.stats
 from dotenv import load_dotenv
@@ -59,7 +60,6 @@ def opt(x, q05_desired, q50_desired, q95_desired):
 # Asymmetric distributions we use skew-normal, fitting quantiles
 lapsi_params = scipy.optimize.root(opt, [1, 1, 1], args=(0, 1, 2.25)).x
 contrails_params = scipy.optimize.root(opt, [1, 1, 1], args=(19 / 57, 1, 98 / 57)).x
-irrigation_params = scipy.optimize.root(opt, [2, 1, 1], args=(-1, 1, 2)).x
 
 scalings["Light absorbing particles on snow and ice"] = scipy.stats.skewnorm.rvs(
     lapsi_params[0],
@@ -67,14 +67,6 @@ scalings["Light absorbing particles on snow and ice"] = scipy.stats.skewnorm.rvs
     scale=lapsi_params[2],
     size=samples,
     random_state=3701584,
-)
-
-scalings["Irrigation"] = scipy.stats.skewnorm.rvs(
-    irrigation_params[0],
-    loc=irrigation_params[1],
-    scale=irrigation_params[2],
-    size=samples,
-    random_state=110632896,
 )
 
 # CO2 scaling is quantile mapping from ERF 4xCO2 and +/- 12%
@@ -87,6 +79,13 @@ f4xco2 = df_ebm["F_4xCO2"].values.reshape(-1, 1)
 trans = qt.fit(f4xco2).transform(f4xco2)
 trans = 1 + trans * 0.12 / NINETY_TO_ONESIGMA
 scalings["CO2"] = trans.squeeze()
+
+# Volcanic efficacy: how much warming volcanic forcing produces relative to CO2, see
+# data/README.md. Applied to FaIR's forcing_efficacy, so unlike the "Volcanic" scaling
+# above it leaves the reported forcing unchanged
+scalings["volcanic_efficacy"] = np.maximum(
+    scipy.stats.norm.rvs(0.75, 0.15, size=samples, random_state=51270398), 0
+)
 
 df_out = pd.DataFrame(scalings, columns=scalings.keys())
 

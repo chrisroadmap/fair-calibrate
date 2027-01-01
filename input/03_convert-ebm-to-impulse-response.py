@@ -17,6 +17,7 @@ from fair.forcing.ghg import meinshausen2020
 
 from fair_calibrate.layers import get_n_layers
 from fair_calibrate.paths import ROOT
+from fair_calibrate.species import IDEALISED_1850_CONCENTRATION
 
 # Number of ocean layers in the calibration to convert: N_LAYERS in parameters.py
 n_layers = get_n_layers()
@@ -52,9 +53,9 @@ for model in models:
         params[model][run]["forcing_4co2"] = df.loc[condition, "F_4xCO2"].values[0]
 
 
-co2 = 284.3169988
-ch4 = 808.2490285
-n2o = 273.021047
+co2 = IDEALISED_1850_CONCENTRATION["CO2"]
+ch4 = IDEALISED_1850_CONCENTRATION["CH4"]
+n2o = IDEALISED_1850_CONCENTRATION["N2O"]
 
 double_co2 = co2 * 2
 quadruple_co2 = co2 * 4

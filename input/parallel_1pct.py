@@ -9,8 +9,10 @@ from fair.interface import fill, initialise
 from fair.io import read_properties
 from scipy.interpolate import interp1d
 
+from fair_calibrate.carbon_cycle import set_boxes
 from fair_calibrate.layers import fill_layers
 from fair_calibrate.paths import ROOT
+from fair_calibrate.species import IDEALISED_1850_CONCENTRATION
 
 def run_fair(cfg):
     scenarios = ["1pctCO2"]
@@ -75,6 +77,7 @@ def run_fair(cfg):
     fill(f.species_configs["iirf_airborne"], cfg["iirf_airborne"], specie="CO2")
     fill(f.species_configs["iirf_uptake"], cfg["iirf_uptake"], specie="CO2")
     fill(f.species_configs["iirf_temperature"], cfg["iirf_temperature"], specie="CO2")
+    set_boxes(f, cfg["partition_fraction"], cfg["unperturbed_lifetime_co2"])
 
     # forcing scaling
     fill(f.species_configs["forcing_scale"], cfg["scaling_CO2"], specie="CO2")
@@ -82,17 +85,9 @@ def run_fair(cfg):
     fill(f.species_configs["forcing_scale"], cfg["scaling_N2O"], specie="N2O")
 
     # initial condition of CO2 concentration (but not baseline for forcing calculations)
-    fill(f.species_configs["baseline_concentration"], 284.3169988, specie="CO2")
-    fill(f.species_configs["baseline_concentration"], 808.2490285, specie="CH4")
-    fill(f.species_configs["baseline_concentration"], 273.021047, specie="N2O")
-
-    fill(
-        f.species_configs["forcing_reference_concentration"], 284.3169988, specie="CO2"
-    )
-    fill(
-        f.species_configs["forcing_reference_concentration"], 808.2490285, specie="CH4"
-    )
-    fill(f.species_configs["forcing_reference_concentration"], 273.021047, specie="N2O")
+    for specie, value in IDEALISED_1850_CONCENTRATION.items():
+        fill(f.species_configs["baseline_concentration"], value, specie=specie)
+        fill(f.species_configs["forcing_reference_concentration"], value, specie=specie)
 
     # initial conditions
     initialise(f.concentration, f.species_configs["baseline_concentration"])

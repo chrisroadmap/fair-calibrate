@@ -35,7 +35,9 @@ import scipy.optimize
 import scipy.stats
 import xarray as xr
 from dotenv import load_dotenv
+from fair_calibrate.parameters import PRIOR_SAMPLES
 from fair_calibrate.paths import ROOT
+from fair_calibrate.spinup import WARMING_FILE
 
 load_dotenv()
 
@@ -56,10 +58,13 @@ rcmip_df = pd.read_csv(rcmip_file)
 
 pl.style.use(f"{ROOT}/defaults.mplstyle")
 
-# Temperature data
-# Use observations 1850-2023 from IGCC, then use ssp370 projections from IPCC
-df_temp = pd.read_csv(f"{ROOT}/data/forcing/ssp_strawman_warming.csv")
-gmst = df_temp["ssp370"].values
+# Temperature data, 1750-2023: modelled before 1850, IGCC observations after
+# (written by 13_spinup-ebm.py)
+gmst = (
+    pd.read_csv(f"{ROOT}/output/priors/{WARMING_FILE}", index_col="year")
+    .loc[1750:2023, "warming"]
+    .values
+)
 
 # Get emissions and concentrations: from RCMIP for model tuning stage
 rcmip_emissions_file = pooch.retrieve(
@@ -112,7 +117,7 @@ for species in conc_species:
             (df_conc["Scenario"] == "ssp370")
             & (df_conc["Variable"].str.endswith(species))
             & (df_conc["Region"] == "World"),
-            "1750":"2100",
+            "1750":"2023",
         ]
         .interpolate(axis=1)
         .values.squeeze()
@@ -125,7 +130,7 @@ for species in hc_species:
             (df_conc["Scenario"] == "ssp370")
             & (df_conc["Variable"].str.endswith(species_rcmip_name))
             & (df_conc["Region"] == "World"),
-            "1750":"2100",
+            "1750":"2023",
         ]
         .interpolate(axis=1)
         .values.squeeze()
@@ -138,7 +143,7 @@ for species in emis_species_units_ok:
             (df_emis["Scenario"] == "ssp370")
             & (df_emis["Variable"].str.endswith(species))
             & (df_emis["Region"] == "World"),
-            "1750":"2100",
+            "1750":"2023",
         ]
         .interpolate(axis=1)
         .values.squeeze()
@@ -156,7 +161,7 @@ input["NOx"] = (
         (df_emis["Scenario"] == "ssp370")
         & (df_emis["Region"] == "World")
         & (df_emis["Variable"].isin(gfed_sectors)),
-        "1750":"2100",
+        "1750":"2023",
     ]
     .interpolate(axis=1)
     .values.squeeze()
@@ -167,7 +172,7 @@ input["NOx"] = (
         (df_emis["Scenario"] == "ssp370")
         & (df_emis["Region"] == "World")
         & (df_emis["Variable"] == "Emissions|NOx|MAGICC AFOLU|Agriculture"),
-        "1750":"2100",
+        "1750":"2023",
     ]
     .interpolate(axis=1)
     .values.squeeze()
@@ -175,7 +180,7 @@ input["NOx"] = (
         (df_emis["Scenario"] == "ssp370")
         & (df_emis["Region"] == "World")
         & (df_emis["Variable"] == "Emissions|NOx|MAGICC Fossil and Industrial"),
-        "1750":"2100",
+        "1750":"2023",
     ]
     .interpolate(axis=1)
     .values.squeeze()
@@ -304,8 +309,11 @@ def alpha_scaling_exp(
     normalisation,
     beta,
 ):
-    log_lifetime_scaling = 0
-    for species in ["CH4", "N2O", "VOC", "HC", "NOx", "temp"]:
+    # exponential in temperature, as FaIR evaluates it
+    log_lifetime_scaling = (
+        (input["temp"] - baseline["temp"]) / normalisation["temp"] * beta["temp"]
+    )
+    for species in ["CH4", "N2O", "VOC", "CO", "HC", "NOx"]:
         log_lifetime_scaling = log_lifetime_scaling + (
             np.log(
                 1
@@ -319,14 +327,14 @@ def alpha_scaling_exp(
 
 # normalisation = ppb / ppt / Mt yr-1 increase from 1850 to 2014
 normalisation = {}
-for species in ["CH4", "N2O", "VOC", "NOx", "HC"]:
+for species in ["CH4", "N2O", "VOC", "CO", "NOx", "HC"]:
     normalisation[species] = input[species][264] - input[species][100]
     print(species, normalisation[species])
 normalisation["temp"] = 1
 
 # baselines are 1850! so "base" lifetime out is for 1750!
 baseline = {}
-for species in ["CH4", "N2O", "VOC", "NOx", "HC"]:
+for species in ["CH4", "N2O", "VOC", "CO", "NOx", "HC"]:
     baseline[species] = input[species][100]
 baseline["temp"] = 0
 
@@ -392,6 +400,10 @@ parameters["MRI"] = {
 lifetime_scaling = {}
 models = ["UKESM", "GFDL", "GISS", "MRI"]
 
+# the AerChemMIP emulations carry the whole CO + NMVOC response on the VOC term
+for model in ["AerChemMIP_mean"] + models:
+    parameters[model]["CO"] = 0
+
 
 for model in models:
     print(parameters[model])
@@ -440,7 +452,7 @@ emis_ch4 = (
         (df_emis["Scenario"] == "ssp370")
         & (df_emis["Variable"].str.endswith("CH4"))
         & (df_emis["Region"] == "World"),
-        "1750":"2500",
+        "1750":"2023",
     ]
     .interpolate(axis=1)
     .values.squeeze()
@@ -455,10 +467,10 @@ conc_ch4 = {}
 
 
 for model in models:
-    conc_ch4[model] = np.zeros(351)
+    conc_ch4[model] = np.zeros(274)
     gas_boxes = 0  # should use correct pi value for CMIP6
     airborne_emissions = 0
-    for i in range(351):
+    for i in range(274):
         conc_ch4[model][i], gas_boxes, airborne_emissions = one_box(
             emis_ch4[i],
             gas_boxes,
@@ -474,26 +486,27 @@ for model in models:
 
 if plots:
     for model in models:
-        pl.plot(np.arange(1750, 2025), conc_ch4[model][:275], label=model)
-    pl.plot(np.arange(1750, 2025), input["CH4"][:275], color="k", label="obs")
+        pl.plot(np.arange(1750, 2024), conc_ch4[model], label=model)
+    pl.plot(np.arange(1750, 2024), input["CH4"], color="k", label="obs")
     pl.legend()
     os.makedirs(
         f"{ROOT}/plots/", exist_ok=True
     )
     pl.savefig(
         f"{ROOT}/plots/"
-        "aerchemmip_tuning_ch4_conc_1750-2024.png"
+        "aerchemmip_tuning_ch4_conc_1750-2023.png"
     )
     pl.savefig(
         f"{ROOT}/plots/"
-        "aerchemmip_tuning_ch4_conc_1750-2024.pdf"
+        "aerchemmip_tuning_ch4_conc_1750-2023.pdf"
     )
     pl.close()
 
 # Step 3
+#
+# Fit to updated emissions and concentrations from CMIP7, with the AerChemMIP models
+# as priors on the sensitivities, and sample the posterior.
 
-# Find least squares sensible historical fit using updated emissions and
-# concentrations from CMIP7
 df_emis_obs = pd.read_csv(
     f"{ROOT}/output/emissions/"
     "ssps_harmonized_1750-2499.csv",
@@ -505,15 +518,13 @@ df_conc_obs = pd.read_csv(
 input_obs = {}
 input_obs["CH4"] = df_conc_obs.loc[df_conc_obs["variable"]=="CH4", '1750':'2023'].values.squeeze()
 input_obs["N2O"] = df_conc_obs.loc[df_conc_obs["variable"]=="N2O", '1750':'2023'].values.squeeze()
-input_obs["VOC"] = df_emis_obs.loc[(df_emis_obs["variable"]=="VOC") & (df_emis_obs["scenario"]=='ssp370'), '1750':'2023'].values.squeeze()
-input_obs["NOx"] = df_emis_obs.loc[(df_emis_obs["variable"]=="NOx") & (df_emis_obs["scenario"]=='ssp370'), '1750':'2023'].values.squeeze()
-input_obs["temp"] = gmst[:274]
+for species in ["VOC", "CO", "NOx"]:
+    input_obs[species] = df_emis_obs.loc[(df_emis_obs["variable"]==species) & (df_emis_obs["scenario"]=='ssp370'), '1750':'2023'].values.squeeze()
+input_obs["temp"] = gmst
 
 emis_ch4_obs = df_emis_obs.loc[
     (df_emis_obs["variable"] == "CH4") & (df_emis_obs["scenario"] == 'ssp370'), "1750":"2023"
 ].values.squeeze()
-
-print(emis_ch4_obs)
 
 hc_eesc = {}
 total_eesc = 0
@@ -539,300 +550,286 @@ if plots:
     )
     pl.close()
 
-for key in input_obs:
-    print(key, len(input_obs[key]))
-
-invect = np.array(
-    [
-        input_obs["CH4"],
-        input_obs["NOx"],
-        input_obs["VOC"],
-        input_obs["HC"],
-        input_obs["N2O"],
-        input_obs["temp"],
-    ]
-)
-
 # normalisation = ppb / ppt / Mt yr-1 increase from 1850 to 2014
 normalisation_obs = {}
-for species in ["CH4", "N2O", "VOC", "NOx", "HC"]:
+for species in ["CH4", "N2O", "VOC", "CO", "NOx", "HC"]:
     normalisation_obs[species] = input_obs[species][264] - input_obs[species][100]
 normalisation_obs["temp"] = 1
 
-# baselines are 1850! so "base" lifetime out is for 1750!
+# FaIR's factors are relative to 1750, where the lifetime is unperturbed
 baseline_obs = {}
-for species in ["CH4", "N2O", "VOC", "NOx", "HC"]:
-    baseline_obs[species] = input_obs[species][100]
+for species in ["CH4", "N2O", "VOC", "CO", "NOx", "HC"]:
+    baseline_obs[species] = input_obs[species][0]
 baseline_obs["temp"] = 0
-natural_emissions_adjustment = emis_ch4_obs[0]
+
+# The AerChemMIP VOC experiment perturbed CO and NMVOC together. Share that term
+# between the two in proportion to the moles added to emissions over 1850-2014, using a
+# mean NMVOC molar mass from its speciation (data/methane/README.md).
+df_spec = pd.read_csv(f"{ROOT}/data/methane/nmvoc_speciation.csv").dropna(
+    subset="molar_mass"
+)
+source_total = {"industrial": 210, "biomass_burning": 42}  # Tg(VOC)/yr
+voc_moles_per_mass = np.average(
+    [
+        np.average(1 / df_spec["molar_mass"], weights=df_spec[f"{source}_wt_percent"])
+        for source in source_total
+    ],
+    weights=list(source_total.values()),
+)
+moles_co = normalisation_obs["CO"] / 28.01
+moles_voc = normalisation_obs["VOC"] * voc_moles_per_mass
+co_share = moles_co / (moles_co + moles_voc)
+print(f"Mean NMVOC molar mass: {1 / voc_moles_per_mass:.1f} g/mol")
+print(f"CO share of the CO + NMVOC lifetime term: {co_share:.3f}")
+
+# CH4 is budgeted from zero concentration: the box holds the whole burden, and takes
+# anthropogenic plus natural emissions. Losses are OH, which responds to chemistry and
+# climate, and soil, stratospheric and tropospheric chlorine sinks, which do not.
+# Sink lifetimes are the burden over the Global Methane Budget 2000-2020 bottom-up
+# losses for 2010-2019 (Saunois et al. 2025, ESSD 17, 1873, Table 3).
+gmb_sinks = {"soil": 31, "stratosphere": 37, "chlorine": 6}  # Tg CH4 / yr
+burden_2010s = input_obs["CH4"][260:270].mean() / burden_per_emission
+sink_lifetime = {sink: burden_2010s / loss for sink, loss in gmb_sinks.items()}
+other_sink_rate = sum(1 / lifetime for lifetime in sink_lifetime.values())
+print("Sink lifetimes (yr):", {k: round(float(v)) for k, v in sink_lifetime.items()})
+
+# Fitted quantities: sensitivities (fractional lifetime change for the 1850-2014 change
+# in each driver, or per K), natural emissions and the 1750 concentration.
+names = ["CH4", "NOx", "VOC", "HC", "N2O", "temp", "natural", "CH4_1750"]
+# GFDL has no N2O experiment and MRI no temperature experiment (zeros above)
+missing = {("GFDL", "N2O"), ("MRI", "temp")}
+prior_mean = np.zeros(6)
+prior_sd = np.zeros(6)
+for i, name in enumerate(names[:6]):
+    values = [parameters[m][name] for m in models if (m, name) not in missing]
+    prior_mean[i] = np.mean(values)
+    prior_sd[i] = np.std(values, ddof=1)
+# Natural emissions, Tg CH4 / yr: Global Methane Budget top-down "natural and indirect"
+# total for 2010-2019, 206 [188-225]. The min-max range is read as 5-95%.
+natural_mean = 206
+natural_sd = (225 - 188) / 2 / scipy.stats.norm.ppf(0.95)
+# AR6 1750 concentration and 5-95% uncertainty (WG1 Annex III)
+ch4_1750_mean = 729.2
+ch4_1750_sd = 9.4 / scipy.stats.norm.ppf(0.95)
+prior_mean = np.append(prior_mean, [natural_mean, ch4_1750_mean])
+prior_sd = np.append(prior_sd, [natural_sd, ch4_1750_sd])
+anthropogenic_1750 = emis_ch4_obs[0]
 
 
-# def fit_precursors(x, rch4, rnox, rvoc, rhc, rn2o, rtemp, rbase, rnat):
-def fit_precursors(x, rch4, rnox, rvoc, rhc, rn2o, rtemp, rbase):
-    conc_ch4 = np.zeros(274)  # 1751-2023 timebounds
-    gas_boxes = 0  # should use correct pi value for CMIP6
-    airborne_emissions = 0
+def alpha_from_theta(theta):
+    """OH lifetime scaling, shape (n, 274), for parameters theta of shape (n, 8).
 
-    params = {}
-    params["CH4"] = rch4
-    params["NOx"] = rnox
-    params["VOC"] = rvoc
-    params["HC"] = rhc
-    params["N2O"] = rn2o
-    params["temp"] = rtemp
+    Same product of per-driver factors that FaIR evaluates.
+    """
+    rch4, rnox, rvoc, rhc, rn2o, rtemp = theta[:, :6].T[:, :, None]
+    sensitivity = {
+        "CH4": rch4,
+        "NOx": rnox,
+        "VOC": (1 - co_share) * rvoc,
+        "CO": co_share * rvoc,
+        "HC": rhc,
+        "N2O": rn2o,
+        "temp": rtemp,
+    }
+    return alpha_scaling_exp(input_obs, baseline_obs, normalisation_obs, sensitivity)
 
-    inp = {}
-    inp["CH4"] = x[0]
-    inp["NOx"] = x[1]
-    inp["VOC"] = x[2]
-    inp["HC"] = x[3]
-    inp["N2O"] = x[4]
-    inp["temp"] = x[5]
 
-    lifetime_scaling = alpha_scaling_exp(
-        inp,
-        baseline_obs,
-        normalisation_obs,
-        params,
+def oh_lifetime_1750(theta):
+    """OH lifetime that holds the 1750 concentration in a steady state."""
+    total_loss_rate = (theta[:, 6] + anthropogenic_1750) / (
+        theta[:, 7] / burden_per_emission
+    )
+    return 1 / (total_loss_rate - other_sink_rate)
+
+
+def total_lifetime(theta):
+    """Lifetime against all sinks, shape (n, 274)."""
+    oh = oh_lifetime_1750(theta)[:, None] * alpha_from_theta(theta)
+    return 1 / (1 / oh + other_sink_rate)
+
+
+def model_conc(theta):
+    """CH4 concentration, shape (n, 274)."""
+    lifetime = total_lifetime(theta)
+    emissions = emis_ch4_obs + theta[:, 6][:, None]
+    conc = np.zeros(lifetime.shape)
+    burden = theta[:, 7] / burden_per_emission
+    for i in range(274):
+        decay = np.exp(-1 / lifetime[:, i])
+        burden = emissions[:, i] * lifetime[:, i] * (1 - decay) + burden * decay
+        conc[:, i] = burden * burden_per_emission
+    return conc
+
+
+# The misfit is strongly autocorrelated, so the 274 years are weighted as far fewer
+# independent observations: a judgement, set here to the record length over a 36-year
+# decorrelation time. The error variance is the mean square residual of the best fit.
+n_eff = 7.7
+
+
+def weighted_residuals(x, sigma, n_eff):
+    data = model_conc(x[None, :])[0] - input_obs["CH4"]
+    return np.concatenate(
+        (
+            data / sigma * np.sqrt(n_eff / len(data)),
+            (x - prior_mean) / prior_sd,
+        )
     )
 
-    for i in range(274):
-        conc_ch4[i], gas_boxes, airborne_emissions = one_box(
-            emis_ch4_obs[i],
-            gas_boxes,
-            airborne_emissions,
-            burden_per_emission,
-            rbase,
-            lifetime_scaling[i],
-            partition_fraction,
-            pre_industrial_concentration=pre_industrial_concentration,
-            timestep=1,
-            natural_emissions_adjustment=natural_emissions_adjustment,
-        )
-    return conc_ch4
+
+x_map = prior_mean.copy()
+sigma = 40.0
+for _ in range(10):
+    solution = scipy.optimize.least_squares(
+        weighted_residuals, x_map, x_scale=prior_sd, args=(sigma, n_eff)
+    )
+    x_map = solution.x
+    residual = model_conc(x_map[None, :])[0] - input_obs["CH4"]
+    sigma = np.sqrt(np.mean(residual**2))
+print(f"Best fit RMSE: {sigma:.1f} ppb")
+for name, value in zip(names, x_map):
+    print(f"  {name}: {value:.4f}")
 
 
-# widen search bounds for methane feedback on basis that CAT/PRIMAP emissions
-# are not complete and concentrations would be underestimated with standard
-# lifetime
-low = np.array([0.18, -0.46, 0.11, -0.075, -0.039, -0.0463, 6.3])
-high = np.array([0.26, -0.25, 0.27, -0.006, -0.012, 0, 13.4])
-gap = (high - low) / 2
+def log_posterior(theta):
+    mse = np.mean((model_conc(theta) - input_obs["CH4"]) ** 2, axis=1)
+    out = -0.5 * n_eff * mse / sigma**2
+    out -= 0.5 * np.sum(((theta - prior_mean) / prior_sd) ** 2, axis=1)
+    return out
 
-# override temperature
-gap[5] = 0
 
-## override all this time
-#gap[:] = 0
+# Random-walk Metropolis, many chains advanced together, proposal from the curvature at
+# the best fit.
+rng = np.random.default_rng(3729)
+covariance = np.linalg.inv(solution.jac.T @ solution.jac)
+step = np.linalg.cholesky(covariance) * 2.38 / np.sqrt(len(names))
+n_chains, n_burn, n_keep, thin = 1000, 3000, 40, 150
+chain = x_map + rng.standard_normal((n_chains, len(names))) @ step.T
+logp = log_posterior(chain)
+kept = []
+accepted = 0
+for iteration in range(n_burn + n_keep * thin):
+    proposal = chain + rng.standard_normal(chain.shape) @ step.T
+    logp_proposal = log_posterior(proposal)
+    accept = np.log(rng.random(n_chains)) < logp_proposal - logp
+    chain[accept] = proposal[accept]
+    logp[accept] = logp_proposal[accept]
+    accepted += accept.sum()
+    if iteration >= n_burn and (iteration - n_burn + 1) % thin == 0:
+        kept.append(chain.copy())
+kept = np.array(kept)  # (n_keep, n_chains, parameters)
 
-# natural bounds from global methane budget (part of GCP)
-p, cov = scipy.optimize.curve_fit(
-    fit_precursors, invect, input_obs["CH4"][:274], bounds=(low - gap, high + gap)
-)
-
-parameters["best_fit"] = {
-    "base": p[6],
-    "CH4": p[0],
-    "NOx": p[1],
-    "VOC": p[2],
-    "HC": p[3],
-    "N2O": p[4],
-    "temp": p[5],
-}
-
-# these are the feedback values per ppb / per Mt that go into FaIR
-print(parameters["best_fit"])
-for specie in ["CH4", "NOx", "VOC", "HC", "N2O"]:
-    print(specie, parameters["best_fit"][specie] / normalisation_obs[specie])
-
-lifetime_scaling["best_fit"] = alpha_scaling_exp(
-    input_obs,
-    baseline_obs,
-    normalisation_obs,
-    parameters["best_fit"],
-)
-
+# Gelman-Rubin statistic
+within = kept.var(axis=0, ddof=1).mean(axis=0)
+between = n_keep * kept.mean(axis=0).var(axis=0, ddof=1)
+rhat = np.sqrt(((n_keep - 1) / n_keep * within + between / n_keep) / within)
 print(
-    "methane lifetime 1750:",
-    lifetime_scaling["best_fit"][0] * parameters["best_fit"]["base"],
+    f"Acceptance {accepted / (n_chains * (n_burn + n_keep * thin)):.2f}, "
+    f"max R-hat {rhat.max():.3f}"
 )
-print("methane lifetime 1850:", parameters["best_fit"]["base"])
+posterior = kept.reshape(-1, len(names))
 
+
+def to_fair(theta):
+    """Parameters as FaIR takes them: per ppb / ppt / Mt, OH lifetime at 1750."""
+    norm = normalisation_obs
+    out = pd.DataFrame(
+        {
+            "base": oh_lifetime_1750(theta),
+            "CH4": theta[:, 0] / norm["CH4"],
+            "NOx": theta[:, 1] / norm["NOx"],
+            "VOC": (1 - co_share) * theta[:, 2] / norm["VOC"],
+            "CO": co_share * theta[:, 2] / norm["CO"],
+            "HC": theta[:, 3] / norm["HC"],
+            "N2O": theta[:, 4] / norm["N2O"],
+            "temp": theta[:, 5],
+            "CH4_1750": theta[:, 7],
+            "natural": theta[:, 6],
+        }
+    )
+    for sink, lifetime in sink_lifetime.items():
+        out[sink] = lifetime
+    return out
+
+
+df_posterior = pd.concat(
+    [to_fair(posterior[i : i + 5000]) for i in range(0, len(posterior), 5000)],
+    ignore_index=True,
+)
+os.makedirs(f"{ROOT}/output/priors/", exist_ok=True)
+df_posterior.iloc[rng.integers(len(df_posterior), size=PRIOR_SAMPLES)].reset_index(
+    drop=True
+).to_csv(f"{ROOT}/output/priors/ch4_lifetime.csv", index=False)
 
 if plots:
-    pl.plot(
-        np.arange(1750, 2024),
-        lifetime_scaling["best_fit"] * parameters["best_fit"]["base"],
-        label="best_fit",
-    )
-    pl.legend()
-    pl.ylabel("CH4 chemical lifetime (yr)")
-    pl.savefig(
-        f"{ROOT}/plots/"
-        "ch4_chemical_lifetime_best_fit.png"
-    )
-    pl.savefig(
-        f"{ROOT}/plots/"
-        "ch4_chemical_lifetime_best_fit.pdf"
-    )
+    # CH4 concentration across the sampled parameters, against observations
+    conc_prior = model_conc(posterior[rng.integers(len(posterior), size=5000)])
+    years = np.arange(1750, 2024)
+    fig, ax = pl.subplots(1, 2, figsize=(18 / 2.54, 7 / 2.54))
+    for axis, reference in zip(ax, [0, input_obs["CH4"][:274]]):
+        data = conc_prior - reference
+        for lower, upper in ((0, 100), (5, 95), (16, 84)):
+            axis.fill_between(
+                years,
+                np.percentile(data, lower, axis=0),
+                np.percentile(data, upper, axis=0),
+                color="C0",
+                alpha=0.25,
+                lw=0,
+                label="min-max" if upper == 100 else f"{lower}-{upper}%",
+            )
+        axis.plot(years, np.median(data, axis=0), color="C0", lw=1, label="median")
+        axis.set_xlim(1750, 2024)
+    ax[0].plot(years, input_obs["CH4"][:274], color="k", lw=1, label="observed")
+    ax[1].axhline(0, color="k", lw=1)
+    ax[0].set_ylabel("ppb")
+    ax[1].set_ylabel("ppb")
+    ax[0].set_title("(a) CH$_4$ concentration, prior samples")
+    ax[1].set_title("(b) difference from observations")
+    ax[0].legend(frameon=False)
+    fig.tight_layout()
+    os.makedirs(f"{ROOT}/plots/", exist_ok=True)
+    pl.savefig(f"{ROOT}/plots/ch4_concentration_prior_samples.png")
+    pl.savefig(f"{ROOT}/plots/ch4_concentration_prior_samples.pdf")
     pl.close()
 
-conc_ch4["best_fit"] = np.zeros(274)
-gas_boxes = 0
-airborne_emissions = 0
+best = x_map[None, :]
+lifetime_best = total_lifetime(best)[0]
+print("methane lifetime 1750:", lifetime_best[0])
+print("methane OH lifetime 1750:", oh_lifetime_1750(best)[0])
+print("methane lifetime 2010-2019:", lifetime_best[260:270].mean())
 
-for i in range(274):
-    conc_ch4["best_fit"][i], gas_boxes, airborne_emissions = one_box(
-        #        emis_ch4_obs[i] + parameters["best_fit"]["nat"],
-        emis_ch4_obs[i],
-        gas_boxes,
-        airborne_emissions,
-        burden_per_emission,
-        parameters["best_fit"]["base"],
-        lifetime_scaling["best_fit"][i],
-        partition_fraction,
-        pre_industrial_concentration=pre_industrial_concentration,
-        timestep=1,
-        natural_emissions_adjustment=natural_emissions_adjustment,
-    )
-
-
-# ### Compare the SSP3-7.0 fit to other SSPs
-
-emis_ch4_ssps = {}
-emis_nox_ssps = {}
-emis_voc_ssps = {}
-conc_n2o_ssps = {}
-conc_eesc_ssps = {}
-
-ar6_colors = {
-    "ssp119": "#00a9cf",
-    "ssp126": "#003466",
-    "ssp245": "#f69320",
-    "ssp370": "#df0000",
-    "ssp434": "#2274ae",
-    "ssp460": "#b0724e",
-    "ssp534-over": "#92397a",
-    "ssp585": "#980002",
-}
-
-
-df_emis = pd.read_csv(
-    f"{ROOT}/output/emissions/"
-    "ssps_harmonized_1750-2499.csv",
-    index_col=[0, 1, 2, 3, 4]
-)
-
-for ssp in ar6_colors:
-    emis_ch4_ssps[ssp] = df_emis.query(f"scenario=='{ssp}' and variable=='CH4'").values.squeeze()
-    emis_nox_ssps[ssp] = df_emis.query(f"scenario=='{ssp}' and variable=='NOx'").values.squeeze()
-    emis_voc_ssps[ssp] = df_emis.query(f"scenario=='{ssp}' and variable=='VOC'").values.squeeze()
-    conc_n2o_ssps[ssp] = (
-        df_conc.loc[
-            (df_conc["Scenario"] == ssp)
-            & (df_conc["Variable"].str.endswith("N2O"))
-            & (df_conc["Region"] == "World"),
-            "1750":"2100",
-        ]
-        .interpolate(axis=1)
-        .values.squeeze()
-    )
-    total_eesc = 0
-    for species in hc_species:
-        species_rcmip_name = species.replace("-", "")
-        tempinput = (
-            df_conc.loc[
-                (df_conc["Scenario"] == ssp)
-                & (df_conc["Variable"].str.endswith(species_rcmip_name))
-                & (df_conc["Region"] == "World"),
-                "1750":"2100",
-            ]
-            .interpolate(axis=1)
-            .values.squeeze()
-        )
-        tempeesc = calculate_eesc(
-            tempinput,
-            fractional_release[species],
-            fractional_release["CFC-11"],
-            cl_atoms[species],
-            br_atoms[species],
-        )
-        total_eesc = total_eesc + tempeesc
-
-    conc_eesc_ssps[ssp] = total_eesc
-
-    conc_ch4[ssp] = np.zeros(351)
-    conc_ch4[ssp][0] = 729.2
-    gas_boxes = 0
-    airborne_emissions = 0
-    norm = {}
-    norm["CH4"] = normalisation_obs["CH4"]
-    norm["N2O"] = conc_n2o_ssps[ssp][264] - conc_n2o_ssps[ssp][100]
-    norm["VOC"] = normalisation_obs["VOC"]
-    norm["NOx"] = normalisation_obs["NOx"]
-    norm["HC"] = conc_eesc_ssps[ssp][264] - conc_eesc_ssps[ssp][100]
-    norm["temp"] = 1
-
-    bl = {}
-    bl["CH4"] = baseline_obs["CH4"]
-    bl["VOC"] = baseline_obs["VOC"]
-    bl["NOx"] = baseline_obs["NOx"]
-    bl["N2O"] = conc_n2o_ssps[ssp][100]
-    bl["HC"] = conc_eesc_ssps[ssp][100]
-    bl["temp"] = 0
-
-    for i in range(351):
-        inp = {}
-        inp["CH4"] = conc_ch4[ssp][i - 1]
-        inp["N2O"] = conc_n2o_ssps[ssp][i]
-        inp["HC"] = conc_eesc_ssps[ssp][i]
-        inp["NOx"] = emis_nox_ssps[ssp][i]
-        inp["VOC"] = emis_voc_ssps[ssp][i]
-        inp["temp"] = gmst[i]
-
-        ls = alpha_scaling_exp(
-            inp,
-            bl,
-            norm,
-            parameters["best_fit"],
-        )
-        conc_ch4[ssp][i], gas_boxes, airborne_emissions = one_box(
-            #            emis_ch4_ssps[ssp][i]+parameters["best_fit"]["nat"],
-            emis_ch4_ssps[ssp][i],
-            gas_boxes,
-            airborne_emissions,
-            burden_per_emission,
-            parameters["best_fit"]["base"],
-            ls,
-            partition_fraction,
-            pre_industrial_concentration=pre_industrial_concentration,
-            timestep=1,
-            natural_emissions_adjustment=natural_emissions_adjustment,
-        )
-
-# ### Four panel plot
 if plots:
-    fig, ax = pl.subplots(1, 3, figsize=(18 / 2.54, 6 / 2.54))
+    pl.plot(np.arange(1750, 2024), lifetime_best, label="best_fit")
+    pl.legend()
+    pl.ylabel("CH4 lifetime, all sinks (yr)")
+    pl.savefig(f"{ROOT}/plots/ch4_chemical_lifetime_best_fit.png")
+    pl.savefig(f"{ROOT}/plots/ch4_chemical_lifetime_best_fit.pdf")
+    pl.close()
+
+conc_ch4["best_fit"] = model_conc(best)[0]
+
+# ### Two panel plot
+if plots:
+    fig, ax = pl.subplots(1, 2, figsize=(12 / 2.54, 6 / 2.54))
     for model in models:
         ax[0].plot(
-            np.arange(1750, 2101),
+            np.arange(1750, 2024),
             lifetime_scaling[model] * parameters[model]["base"],
             label=model,
             lw=1,
         )
     ax[0].plot(
         np.arange(1750, 2024),
-        lifetime_scaling["best_fit"] * parameters["best_fit"]["base"],
+        lifetime_best,
         color="0.5",
         label="Best fit",
         lw=1,
     )
-    ax[0].set_xlim(1750, 2100)
+    ax[0].set_xlim(1750, 2024)
     ax[0].set_ylabel("yr")
     ax[0].set_title("(a) CH$_4$ lifetime")
 
-    #    for model in models:
-    #        ax[1].plot(np.arange(1750, 2101), conc_ch4[model], label=model)
     ax[1].plot(
         np.arange(1750, 2024), conc_ch4["best_fit"], color="0.5", label="Best fit", lw=1
     )
@@ -843,15 +840,6 @@ if plots:
     ax[1].set_xlim(1750, 2024)
     ax[1].legend(frameon=False)
     ax[1].set_title("(b) CH$_4$ concentration")
-
-    for ssp in ar6_colors:
-        ax[2].plot(
-            np.arange(1750, 2101), conc_ch4[ssp], label=ssp, color=ar6_colors[ssp], lw=1
-        )
-    ax[2].set_ylabel("ppb")
-    ax[2].set_title("(c) CH$_4$ projections")
-    ax[2].set_xlim(1750, 2100)
-    ax[2].legend(frameon=False)
 
     fig.tight_layout()
     pl.savefig(
@@ -864,19 +852,10 @@ if plots:
     )
     pl.close()
 
-# these are the feedback values per ppb / per Mt that go into FaIR
-out = np.empty((1, 7))
-out[0, 0] = lifetime_scaling["best_fit"][0] * parameters["best_fit"]["base"]
-for i, specie in enumerate(["CH4", "NOx", "VOC", "HC", "N2O"]):
-    out[0, i + 1] = parameters["best_fit"][specie] / normalisation_obs[specie]
-out[0, 6] = parameters["best_fit"]["temp"]
-# out[0, 7] = parameters["best_fit"]["nat"]
-
-df = pd.DataFrame(
-    out,
-    columns=["base", "CH4", "NOx", "VOC", "HC", "N2O", "temp"],
-    index=["historical_best"],
-)
+# these are the feedback values per ppb / per Mt that go into FaIR: the best fit here,
+# the posterior sample in output/priors/ch4_lifetime.csv
+df = to_fair(x_map[None, :])
+df.index = ["historical_best"]
 os.makedirs(
     f"{ROOT}/output/calibrations/",
     exist_ok=True,

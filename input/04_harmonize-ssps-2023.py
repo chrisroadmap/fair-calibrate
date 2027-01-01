@@ -27,6 +27,7 @@ from tqdm.auto import tqdm
 
 from fair_calibrate.parameters import PRIOR_SAMPLES
 from fair_calibrate.paths import ROOT
+from fair_calibrate.scaling import fit_emissions_scaling
 
 load_dotenv()
 
@@ -36,6 +37,9 @@ progress = os.getenv("PROGRESS", "False").lower() in ("true", "1", "t")
 datadir = os.getenv("DATADIR")
 
 harmonization_year = 2023
+
+# Gases with a constant emissions_scaling, fitted to observed concentrations
+scaled_species = ["HFC-23", "CF4", "C6F14", "C2F6", "CH2Cl2", "HFC-4310mee"]
 
 print("Making harmonized scenario files...")
 
@@ -265,6 +269,38 @@ scenarios_harmonised = (
 
 history_naked = history.droplevel(('model', 'scenario'), axis=0)
 combined_harmonised = history_naked.join(scenarios_harmonised).reorder_levels(("model", "scenario", "region", "variable", "unit")).sort_values(["scenario", "variable"])
+
+# Fit emissions_scaling with the default lifetimes. The emissions written here are not
+# scaled: FaIR applies the factors from the species configs (see data/README.md).
+species_configs = pd.read_csv(
+    f"{ROOT}/data/fair_parameters/"
+    "species_configs_properties_landuse_forcing_irrigation.csv",
+    index_col=0,
+)
+df_obs = pd.read_csv(
+    f"{ROOT}/data/concentrations/ghg_concentrations_1750-2023_cmip7.csv"
+).set_index("variable")
+obs_years = [str(year) for year in range(1750, harmonization_year + 1)]
+
+scaling = {}
+for specie in scaled_species:
+    config = species_configs.loc[specie]
+    emissions = history.xs(specie, level="variable")[
+        list(range(1750, harmonization_year + 1))
+    ]
+    scaling[specie] = fit_emissions_scaling(
+        emissions.to_numpy(float).squeeze(),
+        df_obs.loc[specie, obs_years].to_numpy(float),
+        config["baseline_concentration"],
+        config["unperturbed_lifetime0"],
+        config["molecular_weight"],
+    )
+    print(f"{specie}: emissions_scaling {scaling[specie]:.3f}")
+
+os.makedirs(f"{ROOT}/output/calibrations/", exist_ok=True)
+pd.Series(scaling, name="emissions_scaling").to_csv(
+    f"{ROOT}/output/calibrations/emissions_scaling.csv", index_label="variable"
+)
 
 os.makedirs(
     f"{ROOT}/output/emissions/",

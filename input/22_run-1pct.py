@@ -14,6 +14,7 @@ from fair import __version__
 from parallel_1pct import run_fair
 from utils import _parallel_process
 
+from fair_calibrate.carbon_cycle import box_config
 from fair_calibrate.layers import climate_response_file, get_n_layers, layer_config
 from fair_calibrate.parameters import PRIOR_SAMPLES
 from fair_calibrate.paths import ROOT
@@ -86,6 +87,9 @@ if __name__ == "__main__":
         config[ibatch]["iirf_temperature"] = df_cc.loc[
             rmse_pass[batch_start:batch_end], "rT"
         ].values.squeeze()
+        config[ibatch].update(
+            box_config(df_cc, rmse_pass[batch_start:batch_end])
+        )
         config[ibatch]["scaling_CO2"] = df_scaling.loc[
             rmse_pass[batch_start:batch_end], "CO2"
         ].values.squeeze()

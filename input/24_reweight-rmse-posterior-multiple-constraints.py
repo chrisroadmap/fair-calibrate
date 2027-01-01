@@ -134,9 +134,11 @@ samples["ERFaer"] = scipy.stats.norm.rvs(
     random_state=3916153,
 )
 
-# IGCC 2024, using 2023 concentration
+# IGCC 2024 central value for 2023, with a 5-95% range of +/-2 ppm. The range is wider
+# than the assessed measurement uncertainty, as the carbon cycle is already fitted to
+# observed CO2 (input/17)
 samples["CO2 concentration"] = scipy.stats.norm.rvs(
-    loc=419.36, scale=0.4, size=10**5, random_state=81693
+    loc=419.36, scale=2 / NINETY_TO_ONESIGMA, size=10**5, random_state=81693
 )
 
 ar_distributions = {}
@@ -366,10 +368,16 @@ weights, gofs, gofs_full = calculate_sample_weights(
     ar_distributions, accepted, niterations=30
 )
 
-effective_samples = int(np.floor(np.sum(np.minimum(weights, 1))))
-print("Number of effective samples:", effective_samples)
+# Kish effective sample size. The posterior is drawn without replacement, which only
+# follows the weights if this is well above the number of members drawn: with it close to
+# that number, the draw slides back towards the unweighted members
+effective_samples = int(np.sum(weights) ** 2 / np.sum(weights**2))
+print("Number of effective samples (Kish):", effective_samples)
 
-assert effective_samples >= output_ensemble_size
+assert effective_samples >= 2 * output_ensemble_size, (
+    f"{effective_samples} effective samples, need {2 * output_ensemble_size} "
+    f"to draw {output_ensemble_size} members"
+)
 
 # Use numpy.random.choice because pandas has broken itself again
 # This selects a new sample from the parameter sets
@@ -652,8 +660,8 @@ if plots:
     ax[1, 2].set_yticklabels([])
     ax[1, 2].set_xlabel("W m$^{-2}$, 2005-2014 minus 1750")
 
-    start = 417
-    stop = 425
+    start = 412
+    stop = 427
     ax[2, 0].plot(
         np.linspace(start, stop, 1000),
         target_co2(np.linspace(start, stop, 1000)),
@@ -765,90 +773,6 @@ if plots:
     pl.savefig(
         f"{ROOT}/plots/"
         "tcr_aer_constrained.png"
-    )
-    pl.close()
-
-    # Plots 4
-    df_gmst = pd.read_csv(f"{ROOT}/data/forcing/IGCC_GMST_1850-2024.csv")
-    gmst = df_gmst["gmst"].values
-
-    fig, ax = pl.subplots(figsize=(5, 5))
-    ax.fill_between(
-        np.arange(1850, 2025),
-        np.min(
-            temp_in[:, draws.index]
-            - np.average(temp_in[:52, draws.index], weights=weights_51yr, axis=0),
-            axis=1,
-        ),
-        np.max(
-            temp_in[:, draws.index]
-            - np.average(temp_in[:52, draws.index], weights=weights_51yr, axis=0),
-            axis=1,
-        ),
-        color="#000000",
-        alpha=0.2,
-    )
-    ax.fill_between(
-        np.arange(1850, 2025),
-        np.percentile(
-            temp_in[:, draws.index]
-            - np.average(temp_in[:52, draws.index], weights=weights_51yr, axis=0),
-            5,
-            axis=1,
-        ),
-        np.percentile(
-            temp_in[:, draws.index]
-            - np.average(temp_in[:52, draws.index], weights=weights_51yr, axis=0),
-            95,
-            axis=1,
-        ),
-        color="#000000",
-        alpha=0.2,
-    )
-    ax.fill_between(
-        np.arange(1850, 2025),
-        np.percentile(
-            temp_in[:, draws.index]
-            - np.average(temp_in[:52, draws.index], weights=weights_51yr, axis=0),
-            16,
-            axis=1,
-        ),
-        np.percentile(
-            temp_in[:, draws.index]
-            - np.average(temp_in[:52, draws.index], weights=weights_51yr, axis=0),
-            84,
-            axis=1,
-        ),
-        color="#000000",
-        alpha=0.2,
-    )
-    ax.plot(
-        np.arange(1850, 2025),
-        np.median(
-            temp_in[:, draws.index]
-            - np.average(temp_in[:52, draws.index], weights=weights_51yr, axis=0),
-            axis=1,
-        ),
-        color="#000000",
-    )
-
-    ax.plot(np.arange(1850.5, 2025), gmst, color="b", label="Observations")
-
-    ax.legend(frameon=False, loc="upper left")
-
-    ax.set_xlim(1850, 2100)
-    ax.set_ylim(-1, 5)
-    ax.set_ylabel("°C relative to 1850-1900")
-    ax.axhline(0, color="k", ls=":", lw=0.5)
-    pl.title("Constrained, reweighted posterior")
-    pl.tight_layout()
-    pl.savefig(
-        f"{ROOT}/plots/"
-        "final_reweighted_historical.png"
-    )
-    pl.savefig(
-        f"{ROOT}/plots/"
-        "final_reweighted_historical.pdf"
     )
     pl.close()
 

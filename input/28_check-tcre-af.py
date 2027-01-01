@@ -10,6 +10,7 @@ import numpy as np
 from dotenv import load_dotenv
 from fair.earth_params import mass_atmosphere, molecular_weight_air
 from fair_calibrate.paths import ROOT
+from fair_calibrate.species import IDEALISED_1850_CONCENTRATION
 
 load_dotenv()
 
@@ -36,7 +37,7 @@ pass2 = np.loadtxt(
     dtype=int,
 )
 
-co2_1850 = 284.3169988
+co2_1850 = IDEALISED_1850_CONCENTRATION["CO2"]
 co2_1920 = co2_1850 * 1.01**70  # NOT 2x (69.66 yr), per definition of TCRE
 mass_factor = 12.011 / molecular_weight_air * mass_atmosphere / 1e21
 # mass_factor converts ppm CO2 to (1000 Gt C)

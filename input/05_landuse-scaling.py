@@ -31,7 +31,10 @@ co2_afolu = df_emis.loc[
     df_emis["variable"] == "CO2 AFOLU", str(base_year) : str(assessment_year)
 ]
 
-cumulative_co2_emissions = co2_afolu.values.sum()  # GtCO2
+# FaIR accumulates emissions relative to the baseline, which is the 1750 rate
+cumulative_co2_emissions = (
+    co2_afolu.values - co2_afolu[str(base_year)].values
+).sum()  # GtCO2
 
 landuse_scale_factor = target_forcing / cumulative_co2_emissions
 

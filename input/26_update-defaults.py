@@ -25,6 +25,7 @@ ch4_lifetime_species = [
     "CH4",
     "N2O",
     "VOC",
+    "CO",
     "NOx",
     "Equivalent effective stratospheric chlorine",
 ]
@@ -74,6 +75,11 @@ for gasbox in range(n_gasboxes):
         "historical_best", "base"
     ]
 
+# CH4: 1750 concentration that the lifetime above refers to
+df_species_configs.loc["CH4", "baseline_concentration"] = df_methane.loc[
+    "historical_best", "CH4_1750"
+]
+
 # CH4: modification of "lifetime_temperature_sensitivity" according to calibrated value
 df_species_configs.loc["CH4", "lifetime_temperature_sensitivity"] = df_methane.loc[
     "historical_best", "temp"
@@ -114,6 +120,40 @@ for specie in df_emissions.variable:
 
 # it came back, delete it again
 df_species_configs = df_species_configs.drop(index=["Halon-1202"])
+
+# CH4 and N2O are budgeted from zero concentration, with natural emissions. Users must
+# also initialise their burden (fair_calibrate.budget.initialise_budget).
+df_species_configs.loc[["CH4", "N2O"], "baseline_emissions"] = 0
+df_species_configs.loc[["CH4", "N2O"], "concentration_offset"] = 0
+df_species_configs.loc["CH4", "natural_emissions"] = df_methane.loc[
+    "historical_best", "natural"
+]
+for sink in ["soil", "stratosphere", "chlorine"]:
+    df_species_configs.loc["CH4", f"ch4_{sink}_lifetime"] = df_methane.loc[
+        "historical_best", sink
+    ]
+# N2O: the best fit to the observed concentrations
+df_n2o = pd.read_csv(f"{ROOT}/output/calibrations/N2O_lifetime.csv", index_col=0)
+best = df_n2o.loc["historical_best"]
+for gasbox in range(n_gasboxes):
+    df_species_configs.loc["N2O", f"unperturbed_lifetime{gasbox}"] = best["lifetime"]
+for key in ["iirf_0", "g0", "g1", "iirf_airborne", "natural_emissions"]:
+    df_species_configs.loc["N2O", key] = best[key]
+df_species_configs.loc["N2O", "natural_emissions_temperature_sensitivity"] = best[
+    "temperature_sensitivity"
+]
+df_species_configs.loc["N2O", "baseline_concentration"] = best["n2o_concentration"]
+
+# emissions_scaling: constants for some minor gases, and the N2O best fit. Harmonised
+# emissions and baseline_emissions are unscaled
+df_scaling = pd.read_csv(
+    f"{ROOT}/output/calibrations/emissions_scaling.csv", index_col=0
+)
+df_species_configs["emissions_scaling"] = 1.0
+df_species_configs.loc[df_scaling.index, "emissions_scaling"] = df_scaling[
+    "emissions_scaling"
+]
+df_species_configs.loc["N2O", "emissions_scaling"] = best["emissions_scaling"]
 
 df_species_configs.to_csv(
     f"{ROOT}/output/posteriors/"

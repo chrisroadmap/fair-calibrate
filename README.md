@@ -20,7 +20,7 @@ pixi install
 
 This creates the environment from `pixi.toml` and `pixi.lock`: `python` 3.15, the Python packages (including `fair`, `nlopt` and this repository, editable), and `R>=4.4` with `cmake`.
 
-The Cummins calibration (`input/calibration/02_calibrate_cummins.py`, two or three layers) is pure Python and does not need R. R is kept for the reference implementation in `alternatives/cummins/` and for regenerating the R test values in `tests/`. To use it, install the two R packages that conda-forge does not provide, `FKF` from CRAN and Donald Cummins' [`EBM`](https://github.com/donaldcummins/EBM) v1.1.0 from GitHub, once per environment:
+The Cummins calibration (`input/02_calibrate_cummins.py`, two or three layers) is pure Python and does not need R. R is kept for the reference implementation in `alternatives/cummins/` and for regenerating the R test values in `tests/`. To use it, install the two R packages that conda-forge does not provide, `FKF` from CRAN and Donald Cummins' [`EBM`](https://github.com/donaldcummins/EBM) v1.1.0 from GitHub, once per environment:
 
 ```
 pixi run install-ebm
@@ -78,15 +78,12 @@ The output will be produced in `output/`. No posterior data will be committed to
 3. Check the recipe inside the `run` bash script
 4. `pixi run run`
 
-During diagnosis and debugging, scripts can be run individually, but must be run from the directories in which they reside. If you do this, run them inside the environment (with `pixi run` or `pixi shell`, which works from any subdirectory of the repository).
+During diagnosis and debugging, scripts can be run individually, but must be run from `input/`. If you do this, run them inside the environment (with `pixi run` or `pixi shell`, which works from any subdirectory of the repository).
 
-Under the existing pattern -- which you are free to change in the `run` recipe -- scripts are automatically run in numerical order by the workflow if they are prefixed with a two digit number and an underscore, in this order:
-- `calibration/`
-- `sampling/`
-- `constraining/`
+All the pipeline scripts are in `input/`. Under the existing pattern (which you are free to change in the `run` recipe) the workflow runs every script prefixed with a two digit number and an underscore, in numerical order. There is no split into calibration, sampling and constraining stages, because later calibrations (the gas cycles) depend on earlier sampling (the spin-up).
 
 ### To produce a new calibration
-1. Create your workflow scripts inside `input/` (copy an existing calibration to get started)
+1. Create your workflow scripts inside `input/` (copy an existing script to get started)
 2. Set up the environment for python and R (see above)
 3. Update your `.env` file
 4. Check the recipe inside the `run` bash script
@@ -96,13 +93,21 @@ Under the existing pattern -- which you are free to change in the `run` recipe -
 8. `./create_zenodo_zip`
 9. Upload to Zenodo
 
+## Emissions scaling: give FaIR unscaled emissions
+
+The calibration multiplies the emissions of N2O, HFC-23, CF4, C6F14, C2F6, CH2Cl2 and
+HFC-4310mee by the FaIR species config `emissions_scaling`, set in the calibration files.
+Do not scale your emissions yourself. This needs FaIR 2.4.0 or later;
+older versions ignore the column without an error. Details are in
+[data/README.md](data/README.md#emissions-scaling-departure-from-default-emissions).
+
 ## Notes
 1. The Cummins energy balance model calibration (two or three layers) is now fitted in Python (`src/fair_calibrate/cummins_ebm.py`), using NLopt's BOBYQA, the same library that R's `nloptr` wraps. Earlier versions used Donald Cummins' R package, and gave different results between a pre-compiled R binary on Mac and a source build on CentOS7 (both R-4.1.1) and again on the Arc4 HPC. The Python port reproduces the R fit to about 1e-6 for most runs (`pixi run test` checks it against stored R values), with two deliberate differences:
    - For about a fifth of the CMIP6 runs the exact likelihood keeps improving as `gamma` grows without limit (the white-noise limit, which annual data cannot distinguish from a large finite `gamma`). R's fits for these runs stop at `gamma` of 24 to 30, apparently because its matrix exponential loses accuracy there (the likelihood also gets worse for R's fits than for the unbounded optimum), not because the data say so. The Python fit bounds `gamma` at `GAMMA_MAX` (default 10), and the `gamma_at_bound` column of the output marks the runs that end on it.
    - The deepest layer is constrained to be at least as large as the one above it (`DEEP_MIN_RATIO`, so `C3 >= C2` for three layers). Without it, three-layer fits could collapse `C3` to almost nothing while the deep-ocean efficacy `epsilon` ran to 100 or more. The `deep_at_bound` column marks fits that sit on the constraint, meaning the data would prefer a deepest layer smaller than the one above.
    - Every run is fitted from two starting points. The better result is kept, and the `start_gap` column records how far apart the two fits were; a large gap, or only one start converging, flags a fit to check.
    - The `suspect` and `suspect_reasons` columns mark fits to look at before using them: `epsilon` outside 0.5 to 2.5, `C3/C2` on its bound, the two starts disagreeing, or only one start converging. `epsilon` is flagged, not bounded.
-3. `N_LAYERS` in `parameters.py` (currently 2) sets the number of ocean layers for the whole pipeline. File names carry the layer count (`4xCO2_cummins_ebm2_cmip6.csv`, `climate_response_ebm2.csv`), and the scripts that build FaIR runs pass `n_layers` to `FAIR`. The helpers are in `src/fair_calibrate/layers.py`. The scripts that used to say `ebm3` are now `01_climate-response-sampling-ebm.py`, `03_convert-ebm-to-impulse-response.py` and `10_run-fair-ssp-prior-ensemble-ebm-intvar.py`, and they follow `N_LAYERS`. The climate-response sampler draws `DRAW_FACTOR` times the sample size (4 for two layers, 10 for three) and keeps the first `PRIOR_SAMPLES` draws that survive its checks. Only about 11% survive with the current three-layer calibration (75% once `EXCLUDE_SUSPECT=True` drops the 11 suspect fits), against about 92% with two layers. The covariance check stops as soon as enough draws have passed, so the larger factor adds little run time.
+3. `N_LAYERS` in `parameters.py` (currently 3) sets the number of ocean layers for the whole pipeline. File names carry the layer count (`4xCO2_cummins_ebm3_cmip6.csv`, `climate_response_ebm3.csv`), and the scripts that build FaIR runs pass `n_layers` to `FAIR`. The helpers are in `src/fair_calibrate/layers.py`. The scripts that used to say `ebm3` are now `08_climate-response-sampling-ebm.py`, `03_convert-ebm-to-impulse-response.py` and `20_run-fair-ssp-prior-ensemble-ebm-intvar.py`, and they follow `N_LAYERS`. The climate-response sampler draws `DRAW_FACTOR` times the sample size (4 for two layers, 10 for three) and keeps the first `PRIOR_SAMPLES` draws that survive its checks. Only about 11% survive with the current three-layer calibration (75% once `EXCLUDE_SUSPECT=True` drops the 11 suspect fits), against about 92% with two layers. The covariance check stops as soon as enough draws have passed, so the larger factor adds little run time.
 2. Related to above, scipy's multivariate normal and sparse matrix algebra routines seem fragile, and change between scipy versions (1.8, 1.9, 1.10). If anyone trying to reproduce this runs into "positive semidefinite" errors, raise an issue.
 
 ## Documentation
