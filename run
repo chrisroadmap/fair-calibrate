@@ -17,6 +17,15 @@ fi
 
 script_dir=$PWD
 
+# record the code this run starts from, for the manifest in create_zenodo_zip
+commit=$(git rev-parse HEAD) || exit 1
+if [ -n "$(git status --porcelain)" ]
+then
+  commit="$commit (with uncommitted changes)"
+fi
+mkdir -p output
+echo "$commit" > output/run_commit.txt
+
 cd ${script_dir}/input
 file_array=( $(\ls [0-9][0-9]_*.*) )
 for file in "${file_array[@]}"; do

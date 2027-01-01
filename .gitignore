@@ -6,6 +6,8 @@ r_scripts/EBM_1.1.0.tar.gz
 r_scripts/EBM_1.1.0.tar
 
 # zenodo dump
+manifest.txt
+zenodo/
 fair_calibrate.zip
 zenodo_upload.sh
 ziplist.txt

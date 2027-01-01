@@ -1,28 +1,80 @@
 #!/usr/bin/env bash
+# Builds zenodo/, the files needed to run the calibration in FaIR, for upload_zenodo
+
+set -e
 
 if [ -f .env ]
 then
-  export $(cat .env | xargs)
+  set -a  # export everything .env defines; sourcing skips its comments
+  source ./.env
+  set +a
 fi
 
-# first remove any existing zipfile and list of files
-if [ -f ziplist.txt ]
+# write manifest.txt: the calibration is named by its label and a hash of the posterior
+posterior=output/posteriors/calibrated_constrained_parameters.csv
+label=$(sed -n 's/^CALIBRATION_LABEL *= *"\(.*\)".*/\1/p' src/fair_calibrate/parameters.py)
+if [ -z "$label" ]
 then
-  rm ziplist.txt
+  echo "Set CALIBRATION_LABEL in src/fair_calibrate/parameters.py" >&2
+  exit 1
 fi
-if [ -f fair_calibrate.zip ]
+
+files=(
+  load_calibration.py
+  $posterior
+  output/posteriors/calibrated_constrained_carbon_boxes.csv
+  output/posteriors/calibrated_constrained_initial_states.csv
+  output/posteriors/species_configs_properties.csv
+  output/posteriors/warming_baselines.csv
+  output/forcing/natural_forcing_timebounds.csv
+  data/emissions/historical_emissions_1750-2023_cmip7.csv
+)
+for file in "${files[@]}"
+do
+  if [ ! -f "$file" ]
+  then
+    echo "Missing $file" >&2
+    exit 1
+  fi
+done
+
+sha256() {
+  if command -v sha256sum > /dev/null
+  then
+    sha256sum "$@"
+  else
+    shasum -a 256 "$@"
+  fi
+}
+hash=$(sha256 $posterior | cut -c1-8)
+
+run_commit=output/run_commit.txt
+if [ ! -f $run_commit ]
 then
-  rm fair_calibrate.zip
+  commit="not recorded"
+elif [ $posterior -ot $run_commit ]
+then
+  echo "$posterior is older than the last run, which may have failed" >&2
+  exit 1
+else
+  commit=$(cat $run_commit)
 fi
 
-> ziplist.txt
-find input -type d -name __pycache__ -prune -o -print >> ziplist.txt
-find output >> ziplist.txt
-find plots >> ziplist.txt
-find data >> ziplist.txt
-find r_scripts >> ziplist.txt
-ls -1 *.* >> ziplist.txt
-ls -1 run >> ziplist.txt
-ls -1 .env >> ziplist.txt
+{
+  echo "calibration: $label $hash"
+  echo "git commit at start of run: $commit"
+  grep -E '^fair *=' pixi.toml
+  grep -E '^(PRIOR_SAMPLES|POSTERIOR_SAMPLES|N_LAYERS)=' src/fair_calibrate/parameters.py
+  echo "GAMMA_MAX=${GAMMA_MAX:-default}"
+  echo "DEEP_MIN_RATIO=${DEEP_MIN_RATIO:-default}"
+  echo "EXCLUDE_SUSPECT=${EXCLUDE_SUSPECT:-default}"
+  echo
+  echo "sha256 of files:"
+  sha256 "${files[@]}"
+} > manifest.txt
+cat manifest.txt
 
-zip fair_calibrate.zip -@ < ziplist.txt
+if [ -d zenodo ]; then rm -r zenodo; fi
+mkdir zenodo
+cp manifest.txt "${files[@]}" zenodo/
+ls -lh zenodo

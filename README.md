@@ -66,7 +66,7 @@ EXCLUDE_SUSPECT=False        # optional: leave out of the climate-response sampl
 
 `WORKERS` also sets how many model/run fits `02_calibrate_cummins.py` runs in parallel. The fit is a long loop over small matrices, so it is pinned to one BLAS thread per worker.
 
-Then, if necessary, edit the file in `src/fair_calibrate/parameters.py` and `setup.py` to point to the correct version and label.
+Then, if necessary, edit the file in `src/fair_calibrate/parameters.py` and `setup.py` to point to the correct label.
 
 `parameters.py` also sets `N_LAYERS`, the number of ocean layers (2 or 3) in the energy balance model. Every step follows it: the Cummins fit, the impulse-response conversion, the climate-response sampling and the FaIR runs that use it. It lives there, not in `.env`, so that the layer count is committed with the calibration instead of depending on a machine-local file.
 
@@ -76,7 +76,7 @@ The output will be produced in `output/`. No posterior data will be committed to
 1. Create the `.env` file - see above
 2. Set up the environment for python and R (see above)
 3. Check the recipe inside the `run` bash script
-4. `pixi run run`
+4. `pixi run run`, which records the git commit it starts from in `output/run_commit.txt`
 
 During diagnosis and debugging, scripts can be run individually, but must be run from `input/`. If you do this, run them inside the environment (with `pixi run` or `pixi shell`, which works from any subdirectory of the repository).
 
@@ -90,8 +90,9 @@ All the pipeline scripts are in `input/`. Under the existing pattern (which you 
 5. `pixi run run`
 6. Check output. Ensure the performance metrics are documented and diagnostic plots look sensible.
 7. If releasing a new calibration: update the relevant sections of the [Wiki](https://github.com/chrisroadmap/fair-calibrate/wiki)
-8. `./create_zenodo_zip`
-9. Upload to Zenodo
+8. Set `CALIBRATION_LABEL` in `src/fair_calibrate/parameters.py` and commit
+9. `./create_zenodo_zip`, which builds `zenodo/` (the files needed to run the calibration in FaIR, and `manifest.txt`) and names the calibration `<label> <hash>` (the hash is the first 8 characters of the SHA-256 of `calibrated_constrained_parameters.csv`)
+10. `ZENODO_TOKEN=... pixi run python upload_zenodo` puts `zenodo/` in a draft new version of the existing record (`--dry-run` only lists the files). Check the draft on Zenodo and publish it there
 
 ## Emissions scaling: give FaIR unscaled emissions
 

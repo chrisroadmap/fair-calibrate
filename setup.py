@@ -13,7 +13,7 @@ long_description = (here / "README.md").read_text(encoding="utf-8")
 
 setup(
     name="fair_calibrate",
-    version="1.6.0",
+    version="0",  # calibrations are named by label and hash, not version
     description="Calibration mechanism for fair",
     long_description=long_description,
     long_description_content_type="text/markdown",

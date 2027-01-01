@@ -1,0 +1,69 @@
+#!/usr/bin/env python
+"""Put zenodo/ into a draft new version of the fair-calibrate Zenodo record.
+
+Run ./create_zenodo_zip first. Then:
+
+    pixi run python upload_zenodo --dry-run
+    ZENODO_TOKEN=... pixi run python upload_zenodo
+
+The token needs the deposit:write and deposit:actions scopes. The script never
+publishes: check the draft on zenodo.org and press Publish there.
+"""
+
+import datetime
+import os
+import pathlib
+import sys
+
+import requests
+
+CONCEPT_ID = "7112539"
+API = "https://zenodo.org/api"
+
+files = sorted(p for p in pathlib.Path("zenodo").glob("*") if p.is_file())
+if not files:
+    sys.exit("zenodo/ is empty: run ./create_zenodo_zip first")
+first_line = pathlib.Path("zenodo/manifest.txt").read_text().splitlines()[0]
+calibration = first_line.removeprefix("calibration: ")
+
+print(f"calibration: {calibration}")
+for path in files:
+    print(f"  {path.stat().st_size / 1e6:9.2f} MB  {path.name}")
+if "--dry-run" in sys.argv:
+    sys.exit(0)
+
+session = requests.Session()
+session.headers["Authorization"] = f"Bearer {os.environ['ZENODO_TOKEN']}"
+
+
+def call(method, url, **kwargs):
+    response = session.request(method, url, timeout=600, **kwargs)
+    if not response.ok:
+        sys.exit(f"{method} {url}: {response.status_code} {response.text}")
+    return response.json() if response.content else None
+
+
+latest = call("GET", f"{API}/records/{CONCEPT_ID}")["id"]
+new = call("POST", f"{API}/deposit/depositions/{latest}/actions/newversion")
+draft_url = new["links"]["latest_draft"]
+draft = call("GET", draft_url)
+if draft["submitted"]:
+    sys.exit(f"{draft_url} is already published, not touching it")
+
+# a new version starts with copies of the previous files; drop them from the draft
+for old in draft["files"]:
+    call("DELETE", f"{draft_url}/files/{old['id']}")
+
+for path in files:
+    print(f"uploading {path.name}")
+    with path.open("rb") as handle:
+        call("PUT", f"{draft['links']['bucket']}/{path.name}", data=handle)
+
+metadata = draft["metadata"]
+for key in ("doi", "prereserve_doi"):
+    metadata.pop(key, None)
+metadata["version"] = calibration
+metadata["publication_date"] = datetime.date.today().isoformat()
+call("PUT", draft_url, json={"metadata": metadata})
+
+print(f"Draft ready, not published: {draft['links']['html']}")
