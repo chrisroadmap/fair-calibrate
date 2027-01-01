@@ -92,7 +92,25 @@ All the pipeline scripts are in `input/`. Under the existing pattern (which you 
 7. If releasing a new calibration: update the relevant sections of the [Wiki](https://github.com/chrisroadmap/fair-calibrate/wiki)
 8. Set `CALIBRATION_LABEL` in `src/fair_calibrate/parameters.py` and commit
 9. `./create_zenodo_zip`, which builds `zenodo/` (the files needed to run the calibration in FaIR, and `manifest.txt`) and names the calibration `<label> <hash>` (the hash is the first 8 characters of the SHA-256 of `calibrated_constrained_parameters.csv`)
-10. `ZENODO_TOKEN=... pixi run python upload_zenodo` puts `zenodo/` in a draft new version of the existing record (`--dry-run` only lists the files). Check the draft on Zenodo and publish it there
+10. Upload to Zenodo (see below)
+
+### Uploading to Zenodo
+
+New calibrations are new versions of the [fair-calibrate record](https://doi.org/10.5281/zenodo.7112539).
+
+1. Log in to Zenodo with the account that owns the record (you should see "New version" on the record page), and [create a token](https://zenodo.org/account/settings/applications/tokens/new/) with the `deposit:write` and `deposit:actions` scopes. Zenodo shows it only once.
+2. Save it in `~/.zenodo` (the token and nothing else), make it readable only by you with `chmod 600 ~/.zenodo`, and set it in your shell: `export ZENODO_TOKEN="$(<~/.zenodo)"`. Never commit it or put it in `.env`.
+3. `./create_zenodo_zip`
+4. `pixi run python upload_zenodo --dry-run` lists the calibration name and the files.
+5. `pixi run python upload_zenodo` puts them in a draft new version, replacing the previous version's files in the draft only. It does not publish.
+6. Check the files and version name in the draft on Zenodo, then press Publish.
+
+The script starts from the ID of the latest version, which it looks up from the record's all-versions ID (7112539); the draft stays under the same record.
+
+If it fails:
+- **403**: the token is from an account that does not own the record, or lacks a scope.
+- **401**: the token is mistyped, revoked or from `sandbox.zenodo.org`.
+- **429**: rate limit; wait a minute and retry.
 
 ## Emissions scaling: give FaIR unscaled emissions
 
