@@ -59,7 +59,7 @@ species.remove("Halon-1202")
 species.remove("NOx aviation")
 species.remove("Contrails")
 
-f = FAIR(ch4_method="thornhill2021")
+f = FAIR(ch4_method="thornhill2021-exp")
 f.define_time(1750, 2500, 1)
 f.define_configs(["unspecified"])
 f.define_scenarios(scenarios)

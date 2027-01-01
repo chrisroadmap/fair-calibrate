@@ -12,10 +12,10 @@ import pandas as pd
 from dotenv import load_dotenv
 from fair import FAIR, __version__
 from fair.interface import fill
-from fair.io import read_properties
 
 from fair_calibrate.parameters import PRIOR_SAMPLES
 from fair_calibrate.paths import ROOT
+from fair_calibrate.species import read_species
 
 load_dotenv()
 
@@ -37,21 +37,9 @@ scenarios = [
     "ssp585",
 ]
 
-species, properties = read_properties()
-species.remove("NOx aviation")
-species.remove("Contrails")
-species.remove("Halon-1202")
+species, properties = read_species()
 
-species.append("Irrigation")
-properties["Irrigation"] = {
-    'type': 'unspecified',  # see issue #179 of FAIR
-    'input_mode': 'forcing', 
-    'greenhouse_gas': False, 
-    'aerosol_chemistry_from_emissions': False, 
-    'aerosol_chemistry_from_concentration': False
-}
-
-f = FAIR(ch4_method="thornhill2021")
+f = FAIR(ch4_method="thornhill2021-exp")
 f.define_time(1750, 2500, 1)
 f.define_configs(["unspecified"])
 f.define_scenarios(scenarios)

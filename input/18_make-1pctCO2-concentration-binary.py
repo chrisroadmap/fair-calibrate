@@ -53,7 +53,7 @@ properties = {
     },
 }
 
-f = FAIR()
+f = FAIR(ch4_method="thornhill2021-exp")
 f.define_time(1850, 2060, 1)
 f.define_configs(["unspecified"])
 f.define_scenarios(scenarios)

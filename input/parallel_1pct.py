@@ -27,7 +27,7 @@ def run_fair(cfg):
         "concentration/1pctCO2_concentration_1850-2060.nc"
     )
 
-    f = FAIR(n_layers=cfg["n_layers"])
+    f = FAIR(n_layers=cfg["n_layers"], ch4_method="thornhill2021-exp")
     f.define_time(1850, 2060, 1)
     f.define_scenarios(scenarios)
     species = ["CO2", "CH4", "N2O"]
