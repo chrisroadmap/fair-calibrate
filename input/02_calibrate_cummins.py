@@ -38,6 +38,7 @@ from dotenv import load_dotenv  # noqa: E402
 from fair_calibrate.cummins_ebm import (  # noqa: E402
     START_TOL,
     ConvergenceError,
+    degenerate_reasons,
     fit_kalman,
     suspect_reasons,
 )
@@ -136,6 +137,7 @@ COLUMNS = (
         "gamma_at_bound",
         "start_gap",
         "deep_at_bound",
+        "degenerate",
         "suspect",
         "suspect_reasons",
     ]
@@ -223,6 +225,7 @@ def calibrate_run(job):
             result["gamma_at_bound"],
             gap,
             result["deep_at_bound"],
+            bool(degenerate_reasons(result)),
             bool(reasons),
             "; ".join(reasons),
         ]

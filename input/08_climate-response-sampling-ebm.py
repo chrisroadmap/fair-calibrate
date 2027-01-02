@@ -49,8 +49,8 @@ samples = PRIOR_SAMPLES
 
 # Candidates drawn per prior sample. The unphysical-combination and covariance checks
 # discard some, and only the first `samples` survivors are kept. About 92% survive with
-# two layers (so 4 is ample) but only about 11% with three (75% with EXCLUDE_SUSPECT),
-# which needs 10. The covariance check stops once enough have passed, so a larger
+# two layers (so 4 is ample) and about 65% with three (75% with EXCLUDE_SUSPECT), so 10
+# is more than needed. The covariance check stops once enough have passed, so a larger
 # factor costs little.
 DRAW_FACTOR = {2: 4, 3: 10}[n_layers]
 plots = os.getenv("PLOTS", "False").lower() in ("true", "1", "t")
@@ -59,8 +59,19 @@ progress = os.getenv("PROGRESS", "False").lower() in ("true", "1", "t")
 
 df = pd.read_csv(f"{ROOT}/output/calibrations/" + calibration_file(n_layers))
 
-# 02_calibrate_cummins.py marks fits to be wary of (epsilon outside 0.5-2.5, a
-# constraint on its bound, the two starts disagreeing or only one converging).
+# Fits whose layers have merged are always dropped. Their exchange coefficient is
+# large and hardly limited from above, and the kernel width below follows the
+# covariance of the fits, so a single one spreads large values over the whole sample.
+if "degenerate" not in df.columns:
+    raise SystemExit("No 'degenerate' column: re-run 02_calibrate_cummins.py")
+if df["degenerate"].any():
+    degenerate = df.loc[df["degenerate"], ["model", "run", "suspect_reasons"]]
+    print(f"Dropping {len(degenerate)} degenerate fits:")
+    print(degenerate.to_string(index=False))
+    df = df.loc[~df["degenerate"]]
+
+# 02_calibrate_cummins.py marks other fits to be wary of (epsilon outside 0.5-2.5, the
+# two starts disagreeing or only one converging).
 # By default they stay in the sample, with a warning; EXCLUDE_SUSPECT=True drops them.
 if "suspect" in df.columns and df["suspect"].any():
     suspect = df.loc[df["suspect"], ["model", "run", "suspect_reasons"]]
@@ -116,7 +127,7 @@ for im, model in enumerate(models):
     condition = df["model"] == model
     if model in multi_runs:
         preferred = condition & (df["run"] == multi_runs[model])
-        if preferred.any():  # the preferred run may have been excluded as suspect
+        if preferred.any():  # the preferred run may have been excluded
             condition = preferred
     params[r"$\gamma$"][im] = df.loc[condition, "gamma"].values[0]
     for i in range(1, n_layers + 1):
