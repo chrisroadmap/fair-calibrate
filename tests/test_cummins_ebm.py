@@ -211,6 +211,47 @@ def test_suspect_reasons_other_flags():
     )
 
 
+def test_degenerate_reasons_distinct_layers():
+    """The largest exchange in a sound CMIP6 fit is 7.3; feedback does not count."""
+    assert ce.degenerate_reasons(_fit(kappa=np.array([1.0, 7.3, 0.8]))) == []
+    assert ce.degenerate_reasons(_fit(kappa=np.array([30.0, 2.0, 0.8]))) == []
+
+
+@pytest.mark.parametrize(
+    "kappa, label",
+    [
+        ([0.7, 1.5, 39.3], "layers 2 and 3"),  # NorESM2-MM
+        ([0.8, 1.3, 5410.0], "layers 2 and 3"),  # GFDL-CM4
+        ([1.1, 2453.8, 0.7], "layers 1 and 2"),  # FGOALS-f3-L r3i1p1f1
+        ([1.0, 50.0], "layers 1 and 2"),  # two-layer model
+    ],
+)
+def test_degenerate_reasons_merged_layers(kappa, label):
+    fit = _fit(kappa=np.array(kappa))
+    reasons = ce.degenerate_reasons(fit)
+    assert len(reasons) == 1 and reasons[0].startswith(label)
+    assert ce.suspect_reasons(fit, start_gap=0.0) == reasons
+
+
+def test_degenerate_reasons_deep_ratio_on_bound():
+    fit = _fit(kappa=np.array([1.0, 1.2, 1.2]), deep_at_bound=True)
+    assert len(ce.degenerate_reasons(fit)) == 1
+
+
+def test_likelihood_is_flat_in_exchange_between_merged_layers():
+    """Why the fitted value is arbitrary: layers this coupled act as one."""
+
+    def loglik(kappa3):
+        m = ce.build_matrices(2.0, [4.0, 40.0, 40.0], [1.0, 1.5, kappa3], 1.2, 0.5, 0.5)
+        return ce.kalman_loglik(
+            m["Ad"], m["Bd"], m["Qd"], m["Gamma0"], m["Cd"], 8.0, DATASET
+        )
+
+    spread_large = abs(loglik(1e4) - loglik(1e3))
+    spread_small = abs(loglik(2.0) - loglik(1.0))
+    assert spread_large < 1e-2 * spread_small
+
+
 # High gamma (30): scipy's Van Loan matrix exponential returns an indefinite Qd
 # here (min eigenvalue about -1e8), which made the filter fail. The Lyapunov route
 # must give a valid covariance. R's own Qd is only accurate to about 1e-5 at this

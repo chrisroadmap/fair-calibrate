@@ -306,6 +306,36 @@ def fit_kalman(
 EPSILON_RANGE = (0.5, 2.5)
 START_TOL = 0.1  # log-likelihood units
 
+# Heat exchange between two ocean layers (W m-2 K-1) above which they are taken to
+# have merged. In the 66 CMIP6 fits the coefficients are either below 7.4 or above 39.
+EXCHANGE_MAX = 20.0
+
+
+def degenerate_reasons(result, exchange_max=EXCHANGE_MAX):
+    """List why a fit has fewer distinct layers than the model (empty if it has all).
+
+    When the data favour one layer fewer, the exchange between two layers grows until
+    they act as one, and the likelihood then hardly limits it from above. For GFDL-CM4
+    the penalised log-likelihood changes by less than 0.01 between kappa3 = 5 and
+    10,000; for NorESM2-LM and NorESM2-MM by less than 2 between 43 and 2,000. The
+    fitted value says that the layers have merged, not how fast they exchange heat.
+
+    Parameters
+    ----------
+    result : dict
+        A :func:`fit_kalman` result.
+    exchange_max : float
+        Largest exchange coefficient for which two layers count as distinct.
+    """
+    reasons = []
+    # kappa[0] is the climate feedback, not an exchange between layers
+    for i, kappa in enumerate(result.get("kappa", ())[1:], start=1):
+        if kappa > exchange_max:
+            reasons.append(f"layers {i} and {i + 1} merged (kappa{i + 1} {kappa:.3g})")
+    if result.get("deep_at_bound"):
+        reasons.append("deepest/above heat capacity ratio on its bound")
+    return reasons
+
 
 def suspect_reasons(result, start_gap=None, epsilon_range=EPSILON_RANGE):
     """List why a fit should be treated with suspicion (empty if it looks fine).
@@ -328,8 +358,7 @@ def suspect_reasons(result, start_gap=None, epsilon_range=EPSILON_RANGE):
         reasons.append(f"epsilon below {low:g}")
     if result["epsilon"] > high:
         reasons.append(f"epsilon above {high:g}")
-    if result.get("deep_at_bound"):
-        reasons.append("deepest/above heat capacity ratio on its bound")
+    reasons.extend(degenerate_reasons(result))
     if start_gap is not None:
         if np.isnan(start_gap):
             reasons.append("only one start converged")
